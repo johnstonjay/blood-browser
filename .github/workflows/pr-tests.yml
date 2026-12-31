@@ -52,7 +52,9 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     name: Build browser
-    timeout-minutes: 60
+    # A healthy portable build finishes in about 9 minutes. Fail a hung compile
+    # before the hosted runner drops at around 47 minutes.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
