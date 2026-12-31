@@ -3,7 +3,10 @@
 
 import argparse
 from collections import Counter
+from datetime import datetime, timezone
 import json
+import os
+import signal
 import subprocess
 import sys
 
@@ -80,6 +83,32 @@ def verify(report, names, *, listing):
     print(f"{'Listed' if listing else 'Passed'} {picked} tests ({report['skipped']} platform exclusions)")
 
 
+def run_heavy(names):
+    # One process per test. Blood prints nothing until a batch ends, so the
+    # shard itself names the test before it starts. A 300s deadline kills a
+    # hang and prints TIMEOUT with that name.
+    failed = False
+    for name in names:
+        stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        print(f"{stamp} START {name}", flush=True)
+        proc = subprocess.Popen(
+            ["blood", "test", "--all-reaching", "--exact", "-k", name],
+            start_new_session=True,
+        )
+        try:
+            status = proc.wait(timeout=300)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+            print(f"TIMEOUT {name}", flush=True)
+            raise SystemExit(1)
+        if status:
+            failed = True
+    if failed:
+        raise SystemExit(1)
+    print(f"Passed {len(names)} tests", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--heavy-count", type=int, required=True)
@@ -100,16 +129,17 @@ def main():
         verify(blood_json("test", "--all-reaching", "--list"), sum(shards, []), listing=True)
     else:
         names = shards[shard_index(args.shard, args.heavy_count, args.light_count)]
-        filters = [arg for name in names for arg in ("-k", name)]
-        # tty format prints each test name before it runs, even when stdout is a pipe.
-        # A 120s limit is far above the slowest passing test and names a hung test.
-        ran = subprocess.run(
-            ["blood", "test", "--all-reaching", "--exact", "--format=tty", "--timeout", "120", *filters],
-            check=False,
-        )
-        if ran.returncode:
-            raise SystemExit(ran.returncode)
-        print(f"Passed {len(names)} tests")
+        if args.shard.startswith("heavy-"):
+            run_heavy(names)
+        else:
+            filters = [arg for name in names for arg in ("-k", name)]
+            ran = subprocess.run(
+                ["blood", "test", "--all-reaching", "--exact", "--format=tty", "--timeout", "120", *filters],
+                check=False,
+            )
+            if ran.returncode:
+                raise SystemExit(ran.returncode)
+            print(f"Passed {len(names)} tests", flush=True)
 
 
 if __name__ == "__main__":
