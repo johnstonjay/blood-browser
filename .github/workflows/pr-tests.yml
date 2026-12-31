@@ -124,6 +124,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Artifact download does not keep the executable bit.
+          chmod +x dist/blood-browser
           test -x dist/blood-browser
           mkdir -p "$HOME/.local/bin"
           cp dist/blood-browser "$HOME/.local/bin/blood-browser"
