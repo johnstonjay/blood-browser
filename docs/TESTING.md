@@ -29,7 +29,27 @@ python3 pkg/tls12/tools/matrix.py /tmp/bb-tls12-probe
 python3 pkg/tls12/tools/ocsp_staple.py /tmp/bb-tls12-probe
 blood build netprobe.main -o /tmp/net-release
 timeout 200 python3 tests/net/local.py /tmp/net-release --bench 10000
+python3 tests/net/allow_hosts.py /tmp/net-release ./out/bin/blood-browser
 ```
+
+The pull request integration job runs both scripts. The browser argument is
+the cached build artifact.
+
+## Build provenance
+
+From a clean checkout of a known commit, with Blood 0.0.28:
+
+```sh
+./install.sh build --prefix "$PWD/out"
+blood --version
+git rev-parse HEAD
+sha256sum ./out/bin/blood-browser
+```
+
+The provenance workflow checks out the pull request head SHA, not GitHub's
+merge commit, and builds that tree. It uploads the binary with
+`provenance.txt` and records a build attestation for the binary. The record
+contains the head commit, the toolchain, and the SHA-256.
 
 `tests/net/local.py` needs the Python packages `cryptography`, `h2`, `brotli`
 and `zstandard`.
@@ -55,6 +75,7 @@ the job limit, so a hung shard still uploads its log. Light shards stay at 2.
 
 One job builds the portable browser and stores `dist/blood-browser` in the
 Actions cache. The key is the runner OS, `package.lock`, `workspace.blood`,
-and the commit. Integration downloads that artifact and does not rebuild.
+and the commit. Integration downloads that artifact and does not rebuild. It also runs
+`pkg/tls12/tools/ocsp_staple.py` and `tests/net/allow_hosts.py`.
 A later workflow can restore the same cache key. The commit is part of the
 key so a source change cannot reuse an older binary.

@@ -47,7 +47,8 @@ priv fn finish_revocation(mut c: Conn, cl: Client) fails { Error } {
 
 priv fn check_pins(c: Conn, cl: Client) fails { Error } {
     let want: Vec<[u8; 32]> = []
-    for p in cl.pins { if p.host == c.host { want.push(p.sha256) } }
+    let host = pin_host(c.host)
+    for p in cl.pins { if p.host == host { want.push(p.sha256) } }
     if want.is_empty() { return }
     let cert = tls.Cert.parse(c.leaf.view_of()) catch { tls.CertRejected { .. } => fail Error { kind: .PinMismatch, message: "The server's certificate can't be read for the SPKI pin.", answer: AL_BAD_CERT } }
     let spki = c.leaf[cert.spki.off.to_u64()..cert.spki.off.to_u64() + cert.spki.len.to_u64()]
@@ -110,29 +111,38 @@ priv struct Ocsp {
     priv responder_cert: Vec<u8>
 }
 
+/// The issuer is the certificate that signed the leaf. A same-name certificate
+/// the server also sent is not enough: its key must verify the leaf signature.
 priv fn issuer_der(c: Conn, cl: Client) -> Option<Vec<u8>> {
     let leaf = tls.Cert.parse(c.leaf.view_of()) catch { tls.CertRejected { .. } => return .None }
     for i in 1..c.chain.len() {
         let der = c.chain[i].clone()
-        if issuer_matches(c.leaf.view_of(), leaf, der.view_of()) { return .Some(der) }
+        if issuer_signed(c.leaf.view_of(), leaf, der.view_of()) { return .Some(der) }
     }
     for der in cl.extra {
-        if issuer_matches(c.leaf.view_of(), leaf, der.view_of()) { return .Some(der.clone()) }
+        if issuer_signed(c.leaf.view_of(), leaf, der.view_of()) { return .Some(der.clone()) }
     }
     for anchor in cl.roots.anchors() {
-        if issuer_matches(c.leaf.view_of(), leaf, anchor.der.view_of()) { return .Some(anchor.der.clone()) }
+        if issuer_signed(c.leaf.view_of(), leaf, anchor.der.view_of()) { return .Some(anchor.der.clone()) }
     }
     .None
 }
 
-priv fn issuer_matches(leaf: [u8], leaf_cert: tls.Cert, der: [u8]) -> bool {
+priv fn issuer_signed(leaf_der: [u8], leaf: tls.Cert, der: [u8]) -> bool {
     let cert = tls.Cert.parse_anchor(der) catch {
         tls.CertRejected { .. } => {
             let parsed = tls.Cert.parse(der) catch { tls.CertRejected { .. } => return false }
-            return span_eq(leaf, leaf_cert.issuer, der, parsed.subject)
+            return leaf_signed_by(leaf_der, leaf, der, parsed)
         }
     }
-    span_eq(leaf, leaf_cert.issuer, der, cert.subject)
+    leaf_signed_by(leaf_der, leaf, der, cert)
+}
+
+priv fn leaf_signed_by(leaf_der: [u8], leaf: tls.Cert, der: [u8], issuer: tls.Cert) -> bool {
+    if !span_eq(leaf_der, leaf.issuer, der, issuer.subject) { return false }
+    let tbs = leaf_der[leaf.tbs.off.to_u64()..leaf.tbs.off.to_u64() + leaf.tbs.len.to_u64()]
+    let sig = leaf_der[leaf.signature.off.to_u64()..leaf.signature.off.to_u64() + leaf.signature.len.to_u64()]
+    try { tls.verify_signature(leaf.sig_alg, issuer.key, der, tbs, sig)?; true } catch { tls.BadSignature {} => false }
 }
 
 priv fn span_eq(a: [u8], sa: std.bytes.Span, b: [u8], sb: std.bytes.Span) -> bool {

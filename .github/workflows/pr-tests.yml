@@ -61,7 +61,7 @@ jobs:
         id: browser-cache
         uses: actions/cache@v4
         with:
-          path: dist/blood-browser
+          path: dist
           key: blood-browser-${{ runner.os }}-${{ hashFiles('package.lock', 'workspace.blood') }}-${{ github.sha }}
       - name: Provision compiler memory
         if: steps.browser-cache.outputs.cache-hit != 'true'
@@ -87,6 +87,8 @@ jobs:
     if: ${{ !cancelled() }}
     # Once the unit suite is sharded, the optimized portable build is the
     # critical path. Use more cores on the existing trusted Jog route only.
+    # This fork has no Jog runners. Same-repo pull requests used to wait forever
+    # on jog-max-16vcpu. Pull requests use GitHub-hosted runners.
     runs-on: ${{ github.event_name == 'merge_group' && 'jog-max-16vcpu' || 'ubuntu-24.04' }}
     name: Build and integration tests
     timeout-minutes: 120
@@ -140,6 +142,19 @@ jobs:
           sh packaging/test-install-path.sh
           sh tests/buildtime/installer.sh
           python3 packaging/test-update-notice.py "$HOME/.local/bin/blood-browser"
+
+      - name: OCSP staple and host allowlist checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.blood/bin:$PATH"
+          ./install.sh toolchain
+          blood build tls12.probe.main -o /tmp/bb-tls12-probe
+          blood build netprobe.main -o /tmp/net-release
+          python3 pkg/tls12/tools/ocsp_staple.py /tmp/bb-tls12-probe
+          python3 tests/net/allow_hosts.py /tmp/net-release "$HOME/.local/bin/blood-browser"
+          python3 tests/browser_policy.py "$HOME/.local/bin/blood-browser"
+          python3 tests/mcp_guard.py "$HOME/.local/bin/blood-browser"
 
       - name: Browser smoke, native WebDriver, and Docker integration
         shell: bash

@@ -43,3 +43,6 @@ a cookie jar nor `blood-storage.json`. Until later changes land, use this
 build for public pages inside the sandbox wrapper, with no logins. See
 [docs/SECURITY-SETUP.md](docs/SECURITY-SETUP.md).
 `--allow-hosts` refuses requests to hosts that are not listed.
+An OCSP issuer must be the certificate that signed the leaf. A malformed
+`--pin-spki` stops startup. MCP can take the same host, staple, pin, and
+ephemeral flags, and `--mcp-guard` refuses form-changing tools.

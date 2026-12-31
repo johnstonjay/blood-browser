@@ -132,6 +132,9 @@ priv fn tools_call(mut f: Front,mut browser:ToolBrowser,seq:u64,name:str,args:st
     let why = tool_validate(tool,args)
     if why != "" { return .Some(tool_bad(why)) }
     if !tool_admit(mut f.cfg.tool_policy.rate,std.perf.now_ns()) { return .Some(tool_bad("Busy. Retry in one second.")) }
+    if f.cfg.tool_policy.guard && (name is "search" | "click" | "fill" | "select" | "check" | "press" | "evaluate" | "upload" | "cookies") {
+        return .Some(tool_bad("Blocked by --mcp-guard. This tool can submit a form, read cookies, or leave the allowlist."))
+    }
     let timeout = j_num(args,"timeoutMs",30000.0).to_u64()
     // A continuation reads the tab list produced by the first request.
     let action = if name == "tabs" && j_num(args,"offset",0.0) > 0.0 { "list" } else { j_str(args,"action") }
@@ -201,6 +204,12 @@ priv fn tools_call(mut f: Front,mut browser:ToolBrowser,seq:u64,name:str,args:st
     let url = if name == "search" { "${f.cfg.tool_policy.search}${tool_query(j_str(args,"query"))}" } else { j_str(args,"url") }
     if name is "goto" | "search" && !f.cfg.page.allow_origins.is_empty() && !f.cfg.page.allow_origins.contains(origin_of(url)) {
         return .Some(tool_bad("Blocked by --allow-origin. Choose an allowed site."))
+    }
+    if name == "goto" && !f.cfg.page.allow_hosts.is_empty() {
+        let host = (std.url.parse(url) ?? return .Some(tool_bad("Blocked by --allow-hosts. Choose an allowed site."))).host
+        if !net.host_allowed(net.Config { allow_hosts: f.cfg.page.allow_hosts.clone() }, host) {
+            return .Some(tool_bad("Blocked by --allow-hosts. Choose an allowed site."))
+        }
     }
     let credential = ""
     if name == "fill" && j_has(args,"secret") {

@@ -327,13 +327,13 @@ priv fn Io.conn_drop_dials(mut io: Io, c: u64) needs { std.sys.Net, std.sys.Poll
     }
 }
 
-/// `host=base64` or `host=sha256/base64`. A bad pin is ignored so one typo cannot pin nothing
-/// while looking configured: the handshake later fails closed if that host has no matching pin
-/// only when a pin was stored. Invalid pins are skipped here and reported by the CLI.
+/// `host=base64` or `host=sha256/base64`. Startup already rejected a malformed pin.
+/// A pin that still fails to parse is not stored, so that host stays unpinned only
+/// when the caller never passed a usable pin.
 priv fn add_config_pin(mut client: tls12.Client, pin: str) {
     let eq = pin.find("=") ?? return
     if eq == 0 || eq + 1 >= pin.len() { return }
-    let host = net.lower(pin[..eq])
+    let host = pin[..eq]
     let text = pin[eq + 1..]
     let raw = if text.starts_with("sha256/") { text[7..] } else { text }
     let bytes = std.enc.base64_decode_vec(raw, .Standard) ?? return
@@ -350,7 +350,9 @@ pub fn Io.load_roots(mut io: Io) needs { std.sys.Fs, std.sys.TlsRoots } {
     io.roots_loaded = io.unix
     io.roots_insecure = io.config.insecure
     io.roots_custom_ca = !io.config.ca_files.is_empty()
-    let client = tls12.Client.new(move store, tls12.Options { insecure: io.config.insecure, require_ocsp: io.config.require_ocsp })
+    // A resumed session skips the pin and staple checks, so those policies open a fresh handshake.
+    let resume = io.config.spki_pins.is_empty() && !io.config.require_ocsp
+    let client = tls12.Client.new(move store, tls12.Options { insecure: io.config.insecure, require_ocsp: io.config.require_ocsp, resume })
     for pin in io.config.spki_pins.clone() { add_config_pin(mut client, pin) }
     io.roots.push(move client)
 }

@@ -519,6 +519,40 @@ pub fn check_job(j: Job) fails { ApiError } {
     if j.prefer_markdown && !(j.what is .Markdown) { fail bad("prefer_markdown requires markdown") }
     if j.what is .Extract && j.spec == "" { fail bad("\"spec\" is needed: what to extract") }
     if j.width.to_f64() * j.height.to_f64() * j.scale * j.scale > MAX_PIXELS { fail bad("the viewport is larger than 67 megapixels") }
+    for host in j.allow_hosts { let _ = checked_allow_host(host)? }
+    for pin in j.spki_pins { let _ = checked_spki_pin(pin)? }
+}
+
+/// A host list entry: lowercase, no trailing dot, IDNA. `*` and `*.` match every host and are refused.
+pub fn checked_allow_host(raw: str) -> str fails { ApiError } {
+    let host = checked_policy_host(raw)?
+    if host == "*" || host == "*." || host.starts_with("*.*") { fail bad("--allow-hosts refuses $raw: it would allow every host") }
+    if host.contains("*") && !host.starts_with("*.") { fail bad("--allow-hosts needs a host, or *.host for its subdomains") }
+    host
+}
+
+/// `host=base64` SHA-256 of the certificate SPKI. The host is stored in canonical form.
+pub fn checked_spki_pin(raw: str) -> str fails { ApiError } {
+    let eq = raw.find("=") ?? fail bad("--pin-spki needs host=BASE64")
+    if eq == 0 || eq + 1 >= raw.len() { fail bad("--pin-spki needs host=BASE64") }
+    let host = checked_policy_host(raw[..eq])?
+    let text = raw[eq + 1..].trim()
+    let body = if text.starts_with("sha256/") { base.own(text[7..]) } else { base.own(text) }
+    let bytes = std.enc.base64_decode_vec(body, .Standard) ?? fail bad("--pin-spki value is not base64")
+    if bytes.len() != 32 { fail bad("--pin-spki needs a 32-byte SHA-256") }
+    "$host=$body"
+}
+
+priv fn checked_policy_host(raw: str) -> str fails { ApiError } {
+    let trimmed = raw.trim()
+    if trimmed.is_empty() || trimmed.contains("/") || trimmed.contains(":") || trimmed.contains(" ") {
+        fail bad("use a host name, not a URL")
+    }
+    let ascii = std.url.domain_to_ascii(trimmed) catch { _ => fail bad("host name is not valid IDNA") }
+    let lower = std.text.lower(ascii)
+    let name = if lower.ends_with(".") { base.own(lower[0..lower.len() - 1]) } else { lower }
+    if name.is_empty() { fail bad("use a host name, not a URL") }
+    name
 }
 
 /// A request body or, when `body` is empty, a query string.

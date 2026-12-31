@@ -125,6 +125,8 @@ priv fn page_spec_with_intro(move intro: str) -> cli.Spec {
     flag(mut s, "insecure", "Skip TLS certificate verification")
     flag(mut s, "require-ocsp", "Refuse a TLS handshake that has no valid OCSP staple")
     option(mut s, "pin-spki", "", "Pin a host to a base64 SHA-256 of its certificate SPKI: example.org=BASE64 (repeatable)")
+    option(mut s, "ca-file", "", "PEM file of extra certificate authorities to trust")
+    option(mut s, "host-resolver-rules", "", "MAP rules, for example MAP site.example.test 127.0.0.1")
     flag(mut s, "no-javascript", "Disable page scripts")
     flag(mut s, "dark", "Prefer dark mode")
     option(mut s, "block-hosts", "", "Hosts not to contact, subdomains included: ads.example,stats.example (repeatable)")
@@ -227,7 +229,7 @@ priv fn batch(what: What, m: cli.Matches) -> Batch needs { std.sys.Fs, std.sys.S
     }
     for v in values(m, "pin-spki") {
         if r.job.spki_pins.len() >= 128 { fail bad("At most 128 SPKI pins") }
-        r.job.spki_pins.push(v.clone())
+        r.job.spki_pins.push(checked_spki_pin(v)?)
     }
     if has(m, "viewport") {
         if has(m, "width") || has(m, "height") { fail bad("choose --viewport or --width and --height") }
@@ -249,12 +251,22 @@ priv fn batch(what: What, m: cli.Matches) -> Batch needs { std.sys.Fs, std.sys.S
     }
     if has(m, "block") { set_field(mut r, "block", .Str(std.text.join(values(m, "block"), ",")), true)? }
     if has(m, "block-hosts") { set_field(mut r, "block_hosts", .Str(std.text.join(values(m, "block-hosts"), ",")), true)? }
-    if has(m, "allow-hosts") { set_field(mut r, "allow_hosts", .Str(std.text.join(values(m, "allow-hosts"), ",")), true)? }
+    if has(m, "allow-hosts") {
+        for raw in values(m, "allow-hosts") {
+            for part in raw.split(",") {
+                if part.trim() == "" { continue }
+                if r.job.allow_hosts.len() >= 128 { fail bad("At most 128 allowed hosts") }
+                r.job.allow_hosts.push(checked_allow_host(part)?)
+            }
+        }
+    }
     for v in values(m, "allow-origin") {
         let site = exact_origin(v)?
         if r.job.allow_origins.len() >= 128 { fail bad("At most 128 allowed origins") }
         r.job.allow_origins.push(site)
     }
+    if has(m, "ca-file") { r.job.ca_files.push(value(m, "ca-file", "")) }
+    if has(m, "host-resolver-rules") { r.job.host_rules = value(m, "host-resolver-rules", "") }
     if has(m, "block-private-networks") { r.job.allow_private = false }
     // A file: URL has neither a network address nor an origin to check, so either limit refuses it.
     r.job.allow_file = r.job.allow_private && r.job.allow_origins.is_empty() && r.job.allow_hosts.is_empty()

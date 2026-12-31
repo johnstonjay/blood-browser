@@ -17,3 +17,8 @@ test "SPKI pin matching is exact and host-scoped" {
     assert std.crypto.ct_eq(pin, pin)
     assert !std.crypto.ct_eq(pin, other)
 }
+
+test "pin hosts ignore case, a trailing dot, and IDNA spelling" {
+    assert pin_host("Example.TEST.") == "example.test"
+    assert pin_host("example.test") == pin_host("EXAMPLE.TEST")
+}

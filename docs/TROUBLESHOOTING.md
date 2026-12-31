@@ -22,12 +22,23 @@ Blood 0.0.28's HTTP package depends on Blood's `html` package. This browser's
 parser is `html5`. A leftover `pkg/html` tree or `namespace html` in the
 parser will not build.
 
+## Pull request checks stay queued
+
+This fork has no Jog runners. Pull-request build and test jobs use
+`ubuntu-24.04`. If a job still asks for `jog-max-16vcpu`, the workflow on
+that branch is the older one.
+
 ## A hosted runner loses communication
 
 Some long jobs stopped after about 47 minutes with "the hosted runner lost
 communication with the server." Heavy unit tests are split into 10 shards,
 and the browser build is cached, so those jobs should finish well under 25
 minutes. Re-run the failed workflow if a runner still drops.
+
+## `--pin-spki` or `--allow-hosts` exits immediately
+
+A pin must be `host=` plus base64 of a 32-byte SHA-256. `--allow-hosts *`
+is refused because it would allow every host.
 
 ## Smoke test fails on Node 18
 

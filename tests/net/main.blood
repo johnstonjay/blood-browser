@@ -118,6 +118,9 @@ pub fn main() -> u8 {
             block: if action == "image" { [.Image] } else { [] }
             no_proxy: net.parse_no_proxy(std.sys.Env.var("PROBE_BYPASS") ?? "")
             block_hosts: net.parse_no_proxy(std.sys.Env.var("PROBE_BLOCK") ?? "")
+            allow_hosts: net.parse_no_proxy(std.sys.Env.var("PROBE_ALLOW") ?? "")
+            host_rules: std.sys.Env.var("PROBE_RULES") ?? ""
+            allow_file: (std.sys.Env.var("PROBE_ALLOW") ?? "") == ""
         }
         if std.sys.Env.var("PROBE_CA") is .Some(path) { cfg.ca_files.push(path.clone()) }
         if std.sys.Env.var("PROBE_PROXY") is .Some(p) { cfg.proxy = (try net.parse_proxy(p)).ok() }

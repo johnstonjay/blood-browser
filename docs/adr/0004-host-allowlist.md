@@ -27,4 +27,5 @@ subresources, which is what "only connects to listed hosts" requires.
 ## Consequences
 
 An allowlist that omits a CDN or login host will block that request. The
-caller must list every host the session needs.
+caller must list every host the session needs. `*` is refused at startup.
+CDP refuses `file://` while the list is set, the same as the CLI.

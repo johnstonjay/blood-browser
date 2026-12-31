@@ -59,10 +59,21 @@ that includes subdomains.
 `--allow-hosts example.org` exited 4. Smoke `--js`: 54 passed. Browser
 SHA-256 `34fdcca47f15d669cbf0ff4815e399b2ad1c40cab422ff7c7c526dc3523cdeb0`.
 
+## Review hardening
+
+**Why.** A look-alike issuer could sign a fake OCSP staple. MCP did not
+accept the new flags. Malformed pins were dropped. CDP still allowed
+`file://` under `--allow-hosts`. Pull-request jobs waited on Jog runners
+this fork does not have.
+
+**What.** See [ADR 0005](adr/0005-review-hardening.md).
+
+**Verified.** `blood check` passed. `blood test pkg/tls12 pkg/app/cli_tests.blood pkg/app/cdp_tests.blood pkg/app/agent_tests.blood`: 84 passed. Smoke `--js`: 54 passed. TLS matrix: 177 as expected. `tests/net/local.py`: 107 passed. `pkg/tls12/tools/ocsp_staple.py`: 8 negative and 7 positive cases. `tests/net/allow_hosts.py`: 5 as expected. Browser SHA-256 `39b96b2f8608ca7b11a3b47082e8ab3bb2971420b00fb45fbd6c125200746695`. `blood test --all-reaching`: 3325 passed, 0 failed.
+
 ## Hosted CI shards and browser cache
 
 **Why.** Some GitHub-hosted jobs lost the runner after about 47 minutes.
 
 **What.** Heavy unit tests use 10 shards. One job builds the portable browser
 and caches it by `package.lock`, `workspace.blood`, and the commit.
-Integration reuses that binary.
+Integration and provenance reuse that binary.

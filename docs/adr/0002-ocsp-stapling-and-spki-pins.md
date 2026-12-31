@@ -20,7 +20,9 @@ client fetch.
   staple.
 - `--require-ocsp` fails closed when no valid staple is present.
 - `--pin-spki host=base64` requires the leaf SPKI SHA-256 to match for that
-  host. Other hosts are not pinned.
+  host. Other hosts are not pinned. Repeat the flag to allow a backup key.
+  The issuer used to check a staple must be the certificate that signed the
+  leaf. Pin hosts are normalized the same way as allowlist hosts.
 - Do not fetch OCSP or CRLs over the network.
 
 ## Rationale
