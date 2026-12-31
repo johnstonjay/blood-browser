@@ -26,6 +26,7 @@ All notable changes to Blood Browser are documented in this file.
   Malformed `--pin-spki` values and `--allow-hosts *` stop startup. MCP
   accepts the hardening flags, and `--mcp-guard` refuses form-changing tools.
 - `--secret-fd` reads a stdio MCP secret once from an inherited descriptor.
+- `--require-ocsp-hosts` requires a staple only for the listed hosts.
 
 - Sped up case-insensitive attribute selector matching by comparing without
   allocating lower-case copies of the element and selector values.

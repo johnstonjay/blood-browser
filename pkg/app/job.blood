@@ -122,6 +122,7 @@ pub struct Job {
     pub host_rules: str = ""
     pub insecure: bool = false
     pub require_ocsp: bool = false
+    pub require_ocsp_hosts: Vec<str> = []
     pub spki_pins: Vec<str> = []
     /// Extra PEM certificate authorities to trust, for a private test CA.
     pub ca_files: Vec<str> = []

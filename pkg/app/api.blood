@@ -521,6 +521,8 @@ pub fn check_job(j: Job) fails { ApiError } {
     if j.width.to_f64() * j.height.to_f64() * j.scale * j.scale > MAX_PIXELS { fail bad("the viewport is larger than 67 megapixels") }
     for host in j.allow_hosts { let _ = checked_allow_host(host)? }
     for pin in j.spki_pins { let _ = checked_spki_pin(pin)? }
+    if j.require_ocsp && !j.require_ocsp_hosts.is_empty() { fail bad("use --require-ocsp or --require-ocsp-hosts, not both") }
+    for host in j.require_ocsp_hosts { let _ = checked_ocsp_host(host)? }
 }
 
 /// A host list entry: lowercase, no trailing dot, IDNA. `*` and `*.` match every host and are refused.
@@ -528,6 +530,13 @@ pub fn checked_allow_host(raw: str) -> str fails { ApiError } {
     let host = checked_policy_host(raw)?
     if host == "*" || host == "*." || host.starts_with("*.*") { fail bad("--allow-hosts refuses $raw: it would allow every host") }
     if host.contains("*") && !host.starts_with("*.") { fail bad("--allow-hosts needs a host, or *.host for its subdomains") }
+    host
+}
+
+/// An exact host that must present an OCSP staple. Subdomains are not included.
+pub fn checked_ocsp_host(raw: str) -> str fails { ApiError } {
+    let host = checked_policy_host(raw)?
+    if host.contains("*") { fail bad("--require-ocsp-hosts needs an exact host") }
     host
 }
 

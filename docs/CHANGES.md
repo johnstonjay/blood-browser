@@ -77,6 +77,13 @@ this fork does not have.
 **What.** `--secret-fd` reads the value once from an inherited descriptor.
 See [ADR 0008](adr/0008-secret-fd.md).
 
+## Per-host OCSP
+
+**Why.** `--require-ocsp` applies to every host.
+
+**What.** `--require-ocsp-hosts` requires a staple only for exact listed
+hosts. See [ADR 0009](adr/0009-require-ocsp-hosts.md).
+
 ## Hosted CI shards and browser cache
 
 **Why.** Some GitHub-hosted jobs lost the runner after about 47 minutes.

@@ -353,6 +353,8 @@ pub struct Config {
     pub insecure: bool = false
     /// Require a valid OCSP staple on every verified handshake.
     pub require_ocsp: bool = false
+    /// Exact hosts that require a staple when `require_ocsp` is off.
+    pub require_ocsp_hosts: Vec<str> = []
     /// `host=base64-sha256` SPKI pins. Empty means no pins.
     pub spki_pins: Vec<str> = []
     /// For runs that must repeat: initial page date in Unix milliseconds; 0 for real time.

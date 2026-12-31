@@ -12,7 +12,8 @@ browser is safe as a Chromium replacement.
 - Until later changes land, use public pages only. Do not log in. Cookies and
   profiles are stored as plaintext JSON.
 - TLS checks a staple when one is sent. Pass `--require-ocsp` to refuse a
-  missing staple. The issuer used for that check must be the certificate
+  missing staple on every host, or `--require-ocsp-hosts` with the exact
+  portal hosts. Do not pass both. The issuer used for that check must be the certificate
   that signed the leaf.
 - Pin each portal host with `--pin-spki host=base64`. Repeat the flag for a
   backup key. Hosts are compared after IDNA, case, and a trailing dot. A
