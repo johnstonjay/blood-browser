@@ -76,7 +76,7 @@ jobs:
       - name: Build browser
         # Stop before the 40-minute job limit so a hung build still uploads its log.
         timeout-minutes: 36
-        run: packaging/ci/retry-timeout.sh 900 packaging/ci/portable-browser-build.sh
+        run: packaging/ci/deadline.sh 2100 packaging/ci/retry-timeout.sh 900 packaging/ci/portable-browser-build.sh
       - uses: actions/upload-artifact@v4
         with:
           name: blood-browser-linux
@@ -228,7 +228,7 @@ jobs:
               python3 -B packaging/ci/test/blood_test_shard_test.py
               unit --inventory
               ;;
-            heavy-*) BLOOD_QUERY_V2_COLD=1 packaging/ci/retry-timeout.sh 600 python3 packaging/ci/blood_test_shard.py --heavy-count "$HEAVY_SHARDS" --light-count "$light_shards" --shard "$LANE" ;;
+            heavy-*) BLOOD_QUERY_V2_COLD=1 packaging/ci/deadline.sh 1260 packaging/ci/retry-timeout.sh 600 python3 packaging/ci/blood_test_shard.py --heavy-count "$HEAVY_SHARDS" --light-count "$light_shards" --shard "$LANE" ;;
             light-*) unit --shard "$LANE" ;;
             *) echo "Unknown validation lane: $LANE" >&2; exit 1 ;;
           esac
