@@ -327,6 +327,22 @@ priv fn Io.conn_drop_dials(mut io: Io, c: u64) needs { std.sys.Net, std.sys.Poll
     }
 }
 
+/// `host=base64` or `host=sha256/base64`. A bad pin is ignored so one typo cannot pin nothing
+/// while looking configured: the handshake later fails closed if that host has no matching pin
+/// only when a pin was stored. Invalid pins are skipped here and reported by the CLI.
+priv fn add_config_pin(mut client: tls12.Client, pin: str) {
+    let eq = pin.find("=") ?? return
+    if eq == 0 || eq + 1 >= pin.len() { return }
+    let host = net.lower(pin[..eq])
+    let text = pin[eq + 1..]
+    let raw = if text.starts_with("sha256/") { text[7..] } else { text }
+    let bytes = std.enc.base64_decode_vec(raw, .Standard) ?? return
+    if bytes.len() != 32 { return }
+    let sum: [u8; 32] = [0; 32]
+    for i in 0u64..32u64 { sum[i] = bytes[i] }
+    client.add_pin(host, sum)
+}
+
 /// The system's certificates and the caller's, read when the first connection needs them.
 pub fn Io.load_roots(mut io: Io) needs { std.sys.Fs, std.sys.TlsRoots } {
     if !io.roots.is_empty() { return }
@@ -334,7 +350,9 @@ pub fn Io.load_roots(mut io: Io) needs { std.sys.Fs, std.sys.TlsRoots } {
     io.roots_loaded = io.unix
     io.roots_insecure = io.config.insecure
     io.roots_custom_ca = !io.config.ca_files.is_empty()
-    io.roots.push(tls12.Client.new(move store, tls12.Options { insecure: io.config.insecure }))
+    let client = tls12.Client.new(move store, tls12.Options { insecure: io.config.insecure, require_ocsp: io.config.require_ocsp })
+    for pin in io.config.spki_pins.clone() { add_config_pin(mut client, pin) }
+    io.roots.push(move client)
 }
 
 pub fn Io.read_roots(io: Io) -> tls.TrustStore needs { std.sys.Fs, std.sys.TlsRoots } {

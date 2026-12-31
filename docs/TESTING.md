@@ -26,6 +26,7 @@ node packaging/font-smoke.mjs ./out/bin/blood-browser
 sh tests/buildtime/installer.sh
 blood build tls12.probe.main -o /tmp/bb-tls12-probe
 python3 pkg/tls12/tools/matrix.py /tmp/bb-tls12-probe
+python3 pkg/tls12/tools/ocsp_staple.py /tmp/bb-tls12-probe
 blood build netprobe.main -o /tmp/net-release
 timeout 200 python3 tests/net/local.py /tmp/net-release --bench 10000
 ```

@@ -63,7 +63,7 @@ For several URLs the highest error code wins.
 """
 
 priv fn option(mut s: cli.Spec, name: str, short: str, help: str) {
-    let kind: cli.Kind = if name is "header" | "cookie" | "block" | "block-hosts" | "allow-origin" { .Many } else { .Maybe }
+    let kind: cli.Kind = if name is "header" | "cookie" | "block" | "block-hosts" | "allow-origin" | "pin-spki" { .Many } else { .Maybe }
     let _ = cli.arg(mut s, cli.ROOT_CMD, name.clone(), kind, cli.Attrs {
         role: .Option { long: name.clone(), short: short.clone(), aliases: match name { "timeout" => ["timeout-ms"], "wait-for" => ["wait-selector"], _ => [] } }, help: help.clone()
     })
@@ -123,6 +123,8 @@ priv fn page_spec_with_intro(move intro: str) -> cli.Spec {
     flag(mut s, "block-private-networks", "Refuse private, loopback and link-local addresses, and local files")
     option(mut s, "allow-origin", "", "Contact only this exact origin, and no local files: https://example.org (repeatable)")
     flag(mut s, "insecure", "Skip TLS certificate verification")
+    flag(mut s, "require-ocsp", "Refuse a TLS handshake that has no valid OCSP staple")
+    option(mut s, "pin-spki", "", "Pin a host to a base64 SHA-256 of its certificate SPKI: example.org=BASE64 (repeatable)")
     flag(mut s, "no-javascript", "Disable page scripts")
     flag(mut s, "dark", "Prefer dark mode")
     option(mut s, "block-hosts", "", "Hosts not to contact, subdomains included: ads.example,stats.example (repeatable)")
@@ -218,8 +220,12 @@ priv fn batch(what: What, m: cli.Matches) -> Batch needs { std.sys.Fs, std.sys.S
             set_field(mut r, key, .Str(text), true)?
         }
     }
-    for name in ["landscape","print-background","header-footer","tagged-pdf","dark","full-page","transparent","main-only","prefer-markdown","insecure","json","timings"] {
+    for name in ["landscape","print-background","header-footer","tagged-pdf","dark","full-page","transparent","main-only","prefer-markdown","insecure","require-ocsp","json","timings"] {
         if has(m, name) { set_field(mut r, name.replace("-", "_"), .Bool(true), true)? }
+    }
+    for v in values(m, "pin-spki") {
+        if r.job.spki_pins.len() >= 128 { fail bad("At most 128 SPKI pins") }
+        r.job.spki_pins.push(v.clone())
     }
     if has(m, "viewport") {
         if has(m, "width") || has(m, "height") { fail bad("choose --viewport or --width and --height") }

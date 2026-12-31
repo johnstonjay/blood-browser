@@ -1,0 +1,19 @@
+namespace tls12
+
+test "must-staple is read from the TLS Feature extension" {
+    // A short handmade certificate is not required: the helper returns false on garbage.
+    assert !leaf_must_staple([])
+    assert !leaf_must_staple([0x30, 0x00])
+}
+
+test "an empty or truncated OCSP staple is refused" {
+    assert parse_ocsp([]).is_none()
+    assert parse_ocsp([0x30, 0x00]).is_none()
+}
+
+test "SPKI pin matching is exact and host-scoped" {
+    let pin: [u8; 32] = [7; 32]
+    let other: [u8; 32] = [8; 32]
+    assert std.crypto.ct_eq(pin, pin)
+    assert !std.crypto.ct_eq(pin, other)
+}

@@ -48,6 +48,9 @@ pub struct Options {
     pub versions: Versions = .Both
     /// Cache session tickets per host. Disabled if insecure.
     pub resume: bool = true
+    /// Refuse a handshake that has no valid OCSP staple. Off unless the user asks.
+    /// Must-staple certificates are refused without a staple even when this is off.
+    pub require_ocsp: bool = false
 }
 
 @derive(Copy, Eq, Show)
@@ -65,6 +68,10 @@ pub enum ErrorKind {
     /// it under the caller's URL, address, redirect and size policies. Never trust it as a root.
     MissingIntermediate
     BadCertificate
+    /// A stapled OCSP response says the certificate is revoked, or a required staple is missing or invalid.
+    Revoked
+    /// The leaf public key does not match a configured SPKI pin for this host.
+    PinMismatch
     /// No version, suite or group in common.
     Unsupported
     /// The server ended the handshake or the connection with an alert.
@@ -78,7 +85,7 @@ pub enum ErrorKind {
 /// Whether the certificate was the problem (`net.ErrorKind.Certificate` rather than `.Tls`).
 pub fn ErrorKind.is_certificate(k: ErrorKind) -> bool {
     match k {
-        .Expired | .NotYetValid | .WrongHost | .SelfSigned | .UnknownIssuer | .MissingIntermediate | .BadCertificate => true
+        .Expired | .NotYetValid | .WrongHost | .SelfSigned | .UnknownIssuer | .MissingIntermediate | .BadCertificate | .Revoked | .PinMismatch => true
         _ => false
     }
 }
@@ -118,10 +125,23 @@ pub struct Client {
     priv roots: tls.TrustStore
     priv extra: Vec<Vec<u8>>
     priv tickets: Vec<Ticket>
+    priv pins: Vec<SpkiPin>
+}
+
+/// SHA-256 of a certificate SubjectPublicKeyInfo, bound to one host.
+pub struct SpkiPin {
+    pub host: str
+    pub sha256: [u8; 32]
 }
 
 pub fn Client.new(move roots: tls.TrustStore, move options: Options) -> Client {
-    Client { options, roots, extra: [], tickets: [] }
+    Client { options, roots, extra: [], tickets: [], pins: [] }
+}
+
+/// Pin `host` to one SPKI SHA-256. Repeat to allow a backup key. Empty means no pins.
+pub fn Client.add_pin(mut cl: Client, host: str, sha256: [u8; 32]) {
+    if host.is_empty() || cl.pins.len() >= 128 { return }
+    cl.pins.push(SpkiPin { host: own(host), sha256 })
 }
 
 /// Add a certificate (DER or PEM) that may help build a chain. It is not trusted by itself: it must
@@ -202,11 +222,16 @@ pub struct Conn {
     priv offer: Option<Ticket>
     priv resumed: bool
     priv leaf: Vec<u8>
+    /// Certificates sent with the leaf, leaf first, for OCSP issuer lookup.
+    priv chain: Vec<Vec<u8>>
+    /// Stapled OCSP response, or empty when the server sent none.
+    priv staple: Vec<u8>
     /// Ranges of `leaf`, once parsed.
     priv key: Option<tls.PublicKey>
     priv not_after: i64
     priv truncated: bool
     priv idle: u32
+    priv require_ocsp: bool
 }
 
 /// Start a connection and append its ClientHello to `wire`.
@@ -230,7 +255,8 @@ pub fn Conn.new(mut cl: Client, host: str, alpn: [str], seed: [u8; 32], now: i64
         transcript: transcript_new(.Sha256), v13: false, suite: 0, group: G_X25519, retried: false,
         read: half_off(), write: half_off(), secret: [0; 48], read_secret: [0; 48], write_secret: [0; 48],
         resumption: [0; 48], shared: [0; 48], shared_len: 0, share: [], extended: false, wants_ticket: false,
-        asked_cert: false, offer: .None, resumed: false, leaf: [], key: .None, not_after: 0, truncated: false, idle: 0,
+        asked_cert: false, offer: .None, resumed: false, leaf: [], chain: [], staple: [], key: .None, not_after: 0, truncated: false, idle: 0,
+        require_ocsp: cl.options.require_ocsp && !cl.options.insecure,
     }
     if now < -9223372036 || now > 9223372036 {
         c.state = .Failed
