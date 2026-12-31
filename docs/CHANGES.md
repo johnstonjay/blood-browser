@@ -58,3 +58,11 @@ that includes subdomains.
 --allow-hosts example.com` succeeded. The same URL with
 `--allow-hosts example.org` exited 4. Smoke `--js`: 54 passed. Browser
 SHA-256 `34fdcca47f15d669cbf0ff4815e399b2ad1c40cab422ff7c7c526dc3523cdeb0`.
+
+## Hosted CI shards and browser cache
+
+**Why.** Some GitHub-hosted jobs lost the runner after about 47 minutes.
+
+**What.** Heavy unit tests use 10 shards. One job builds the portable browser
+and caches it by `package.lock`, `workspace.blood`, and the commit.
+Integration reuses that binary.

@@ -22,6 +22,13 @@ Blood 0.0.28's HTTP package depends on Blood's `html` package. This browser's
 parser is `html5`. A leftover `pkg/html` tree or `namespace html` in the
 parser will not build.
 
+## A hosted runner loses communication
+
+Some long jobs stopped after about 47 minutes with "the hosted runner lost
+communication with the server." Heavy unit tests are split into 10 shards,
+and the browser build is cached, so those jobs should finish well under 25
+minutes. Re-run the failed workflow if a runner still drops.
+
 ## Smoke test fails on Node 18
 
 The smoke and CDP tests need a Node version with the global `WebSocket` API.
