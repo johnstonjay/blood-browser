@@ -48,10 +48,13 @@ class ShardTest(unittest.TestCase):
 
     def test_shard_cannot_cross_pool_boundary(self):
         self.assertEqual(shard_index("heavy-5", 5, 2), 4)
-        self.assertEqual(shard_index("light-1", 5, 2), 5)
+        self.assertEqual(shard_index("heavy-10", 10, 2), 9)
+        self.assertEqual(shard_index("light-1", 10, 2), 10)
         for label in ["heavy-6", "light-3", "heavy-0", "bogus-1"]:
             with self.subTest(label=label), self.assertRaises(ValueError):
                 shard_index(label, 5, 2)
+        with self.assertRaises(ValueError):
+            shard_index("heavy-11", 10, 2)
 
     def test_inventory_accepts_platform_exclusion(self):
         verify(receipt("a", listing=True, excluded=("b",)), ["a", "b"], listing=True)

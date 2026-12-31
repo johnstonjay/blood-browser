@@ -69,3 +69,11 @@ this fork does not have.
 **What.** See [ADR 0005](adr/0005-review-hardening.md).
 
 **Verified.** `blood check` passed. `blood test pkg/tls12 pkg/app/cli_tests.blood pkg/app/cdp_tests.blood pkg/app/agent_tests.blood`: 84 passed. Smoke `--js`: 54 passed. TLS matrix: 177 as expected. `tests/net/local.py`: 107 passed. `pkg/tls12/tools/ocsp_staple.py`: 15 as expected. `tests/net/allow_hosts.py`: 5 as expected. Browser SHA-256 `39b96b2f8608ca7b11a3b47082e8ab3bb2971420b00fb45fbd6c125200746695`. `blood test --all-reaching`: 3325 passed, 0 failed.
+
+## Hosted CI shards and browser cache
+
+**Why.** Some GitHub-hosted jobs lost the runner after about 47 minutes.
+
+**What.** Heavy unit tests use 10 shards. One job builds the portable browser
+and caches it by `package.lock`, `workspace.blood`, and the commit.
+Integration and provenance reuse that binary.
