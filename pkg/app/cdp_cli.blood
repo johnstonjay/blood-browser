@@ -52,7 +52,7 @@ priv fn request_block(value: str) -> net.RequestBlock fails { ApiError } {
 
 /// Only these launch switches also consume a value in the next argument.
 priv fn launch_takes_value(name: str) -> bool {
-    name is "--port" | "--remote-debugging-port" | "--host" | "--token" | "--max-clients" | "--window-size" | "--user-agent" | "--proxy-server" | "--page-memory-mb" | "--allow-origin" | "--allow-hosts" | "--pin-spki" | "--require-ocsp-hosts"
+    name is "--port" | "--remote-debugging-port" | "--host" | "--token" | "--max-clients" | "--window-size" | "--user-agent" | "--proxy-server" | "--page-memory-mb" | "--allow-origin" | "--allow-hosts" | "--pin-spki" | "--require-ocsp-hosts" | "--ca-file" | "--host-resolver-rules"
 }
 
 /// Chrome's flags that mean something here. The many others it takes are accepted and ignored: launchers
@@ -158,6 +158,7 @@ priv fn cdp_config(args: [str], secret: str) -> CdpConfig fails { ApiError } {
                     c.page.require_ocsp_hosts.push(checked_ocsp_host(part)?)
                 }
             }
+            "--ca-file" => c.page.ca_files.push(value)
             "--pin-spki" => {
                 if c.page.spki_pins.len() >= 128 { fail bad("At most 128 SPKI pins") }
                 c.page.spki_pins.push(checked_spki_pin(value)?)

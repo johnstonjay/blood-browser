@@ -155,6 +155,7 @@ priv struct CdpPageConfig {
     require_ocsp: bool = false
     require_ocsp_hosts: Vec<str> = []
     spki_pins: Vec<str> = []
+    ca_files: Vec<str> = []
     browser_insecure: bool = false
     /// May clients read files of this machine, for uploads and `file:` pages, and write downloads?
     files: bool = true

@@ -84,6 +84,13 @@ See [ADR 0008](adr/0008-secret-fd.md).
 **What.** `--require-ocsp-hosts` requires a staple only for exact listed
 hosts. See [ADR 0009](adr/0009-require-ocsp-hosts.md).
 
+## MCP pin mismatch
+
+**Why.** MCP reported a pin mismatch as a generic certificate error.
+
+**What.** The MCP navigation error names the pin mismatch and the host.
+See [ADR 0010](adr/0010-mcp-pin-mismatch.md).
+
 ## Hosted CI shards and browser cache
 
 **Why.** Some GitHub-hosted jobs lost the runner after about 47 minutes.
