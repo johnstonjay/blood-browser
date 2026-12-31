@@ -37,6 +37,8 @@ The TLS stack is still first-party and unaudited. It now checks OCSP staples
 when a server sends one, refuses must-staple certificates without a valid
 staple, and can require a staple with `--require-ocsp`. It still does not
 fetch OCSP or CRLs. `--pin-spki` can pin a host to a known public key.
-Cookies and profiles are still stored as plaintext JSON. Until later changes
-land, use this build for public pages inside the sandbox wrapper, with no
-logins. See [docs/SECURITY-SETUP.md](docs/SECURITY-SETUP.md).
+Cookies and profiles are still stored as plaintext JSON unless the process
+is started with `--ephemeral`, which keeps them in memory and writes neither
+a cookie jar nor `blood-storage.json`. Until later changes land, use this
+build for public pages inside the sandbox wrapper, with no logins. See
+[docs/SECURITY-SETUP.md](docs/SECURITY-SETUP.md).

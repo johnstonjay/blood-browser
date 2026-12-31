@@ -118,6 +118,7 @@ priv struct CdpConfig {
     first_page: bool = true
     first_url: str = "about:blank"
     user_data_dir: str = ""
+    ephemeral: bool = false
     /// The address to listen on. Any but loopback needs `token`.
     host: str = "127.0.0.1"
     /// Clients prove themselves with it, as `Authorization: Bearer` or `?token=`. "" lets any local
