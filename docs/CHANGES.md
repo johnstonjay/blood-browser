@@ -21,3 +21,11 @@ See [ADR 0001](adr/0001-blood-0-0-28-toolchain.md).
 0 failed. Smoke with `--js`: 54 passed, 0 failed. Font smoke passed. TLS
 matrix: 177 as expected, 0 not. `tests/net/local.py`: 107 passed, 0 failed.
 Installer mode test passed.
+
+## Hosted CI shards and browser cache
+
+**Why.** Some GitHub-hosted jobs lost the runner after about 47 minutes.
+
+**What.** Heavy unit tests use 10 shards. One job builds the portable browser
+and caches it by `package.lock`, `workspace.blood`, and the commit.
+Integration reuses that binary.
