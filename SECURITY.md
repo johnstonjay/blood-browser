@@ -26,3 +26,15 @@ Be clear about what this program is and isn't:
   (`BLOOD_BROWSER_TOKEN`), and never expose them to the internet.
 
 Only the latest release gets fixes.
+
+## This fork
+
+Source builds of this fork use Blood 0.0.28. Do not rebuild it with Blood
+0.0.21 or any other toolchain through 0.0.23: those compilers are covered by
+memory-safety advisories, including GHSA-3fm7-8g2x-5g6g.
+
+The TLS stack is still first-party and unaudited, and this toolchain change
+does not add revocation checking. Cookies and profiles are still stored as
+plaintext JSON. Until later changes land, use this build for public pages
+inside the sandbox wrapper, with no logins. See
+[docs/SECURITY-SETUP.md](docs/SECURITY-SETUP.md).

@@ -6,6 +6,17 @@ All notable changes to Blood Browser are documented in this file.
 
 ### Changed
 
+- Built with Blood 0.0.28 instead of 0.0.21. The browser HTML parser package is
+  now `html5`, so it does not collide with Blood's own `html` package. HTTP/2
+  answers return HPACK decoder credit when a stream completes.
+- Moved `percent_bytes` from `netio` to `net` so the engine can decode legacy
+  form bytes on Blood 0.0.28 without depending on the I/O package.
+
+### Security
+
+- Source builds now require Blood 0.0.28. Toolchains through 0.0.23 are covered
+  by compiler memory-safety advisories, including GHSA-3fm7-8g2x-5g6g.
+
 - Sped up case-insensitive attribute selector matching by comparing without
   allocating lower-case copies of the element and selector values.
 - Reduced script memory use by allocating property-key and top-level name
