@@ -25,6 +25,7 @@ All notable changes to Blood Browser are documented in this file.
 - OCSP staples are checked against the certificate that signed the leaf.
   Malformed `--pin-spki` values and `--allow-hosts *` stop startup. MCP
   accepts the hardening flags, and `--mcp-guard` refuses form-changing tools.
+- `--secret-fd` reads a stdio MCP secret once from an inherited descriptor.
 
 - Sped up case-insensitive attribute selector matching by comparing without
   allocating lower-case copies of the element and selector values.

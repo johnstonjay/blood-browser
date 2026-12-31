@@ -22,6 +22,34 @@ priv fn secret_service_value(name:str,origin:str,remaining:u64) -> str needs { s
     base.own(out.stdout)
 }
 
+/// Read one inherited descriptor, then close it. The value stays in memory.
+priv fn secret_fd_value(raw: i32) -> str needs { Sys } fails { ApiError } {
+    if raw < 3 { fail bad("secret descriptor must not be standard input, output, or error") }
+    // Close-on-exec before the read, so a child started later cannot inherit it.
+    if Sys.fcntl(raw, 2, 1) < 0 { fail bad("The secret descriptor is unavailable") }
+    // A memfd may be left at end of file. A pipe rejects the seek.
+    let _ = Sys.lseek(raw, 0, 0)
+    let bytes = std.bytes.Bytes.new()
+    let buf: [u8; 512] = [0; 512]
+    loop {
+        let n = try { Sys.read(raw, mut buf)? } catch { std.os.Errno { code } => {
+            if code == std.os.EINTR { continue }
+            let _ = Sys.close(raw)
+            fail bad("The secret descriptor is unavailable")
+        } }
+        if n <= 0 { break }
+        if bytes.len() + n.to_u64() > 4096 {
+            let _ = Sys.close(raw)
+            fail bad("The granted credential is unavailable, empty, or too long.")
+        }
+        bytes.push_bytes(buf[..n.to_u64()])
+    }
+    let _ = Sys.close(raw)
+    if bytes.len() == 0 { fail bad("The granted credential is unavailable, empty, or too long.") }
+    let value = bytes.view_of().to_str() ?? fail bad("The granted credential is unavailable, empty, or too long.")
+    base.own(value)
+}
+
 /// Resolve every explicitly opted-in Secret Service grant once, before the
 /// server starts its poller. The total budget is shared to prevent a long
 /// grant list from extending startup indefinitely. A failed grant remains
@@ -220,10 +248,11 @@ priv fn tools_call(mut f: Front,mut browser:ToolBrowser,seq:u64,name:str,args:st
         let service = "service:$secret"
         let granted_env = f.cfg.tool_policy.grants.any({ g => g.0 == secret && g.1 == current })
         let granted_service = f.cfg.tool_policy.grants.any({ g => g.0 == service && g.1 == current })
-        if (!granted_env && !granted_service) || j_has(args,"value") {
-            return .Some(tool_bad("Grant that credential name for this exact origin with --secret or --secret-service on stdio. Do not send a literal password."))
+        let granted_fd = f.cfg.tool_policy.grants.any({ g => g.0 == "fd:$secret" && g.1 == current })
+        if (!granted_env && !granted_service && !granted_fd) || j_has(args,"value") {
+            return .Some(tool_bad("Grant that credential name for this exact origin with --secret, --secret-service, or --secret-fd on stdio. Do not send a literal password."))
         }
-        let value = if granted_service { f.cfg.tool_policy.secret_values.get((current.clone(),secret)) ?? "" } else { std.sys.Env.var(secret) ?? "" }
+        let value = if granted_service || granted_fd { f.cfg.tool_policy.secret_values.get((current.clone(),secret)) ?? "" } else { std.sys.Env.var(secret) ?? "" }
         if value == "" || value.len() > 4096 { return .Some(tool_bad("The granted credential is unavailable, empty, or too long.")) }
         if !browser.masks.contains(value) { browser.masks.push(value.clone()) }
         credential = ",\"credential\":${q(value)},\"origin\":${q(current)}"

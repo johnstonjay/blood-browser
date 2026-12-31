@@ -57,6 +57,8 @@ pub shareable extern service Sys {
     fn send(fd: i32, bytes: [u8], flags: i32) -> i64 fails { std.os.Errno } = "send";
     fn shutdown(fd: i32, how: i32) -> i32 = "shutdown";
     fn close(fd: i32) -> i32 = "close";
+    fn fcntl(fd: i32, cmd: i32, arg: i32) -> i32 = "fcntl";
+    fn lseek(fd: i32, offset: i64, whence: i32) -> i64 = "lseek";
 }
 
 @derive(Copy) @repr(C)

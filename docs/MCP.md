@@ -78,7 +78,9 @@ provider. The tests use a local search endpoint, not a live provider.
 - For local stdio only, grant a named environment variable for an exact
   HTTPS origin with `--secret NAME=https://example.org`. On Linux, an
   explicitly opted-in Secret Service item may instead be read with
-  `--secret-service NAME=https://example.org`. After flag validation, stdio MCP
+  `--secret-service NAME=https://example.org`. `--secret-fd NAME=https://example.org,FD`
+  reads the value once from an inherited pipe or sealed memfd and closes the
+  descriptor. After flag validation, stdio MCP
   resolves every opted-in item once at startup through `/usr/bin/secret-tool`,
   then retains it only in a private in-memory exact `(origin, name)` cache for
   that MCP process. There is no per-fill lookup. The total startup lookup budget
