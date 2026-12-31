@@ -184,6 +184,8 @@ test "network limits reach the job and refuse local files" {
         assert ephemeral.is_none()
         let memory = parse_batch(.Text, ["text", "https://example.test", "--ephemeral"])?
         assert memory.jar == ""
+        let hosts = batch(.Markdown, cli.matches(page_spec(), ["example.test", "--allow-hosts", "stanfordhealthcare.org,mychart.org"])?)?
+        assert hosts.job.allow_hosts == ["stanfordhealthcare.org", "mychart.org"]
         // Pages of a batch get their job over a pipe.
         let c = net_config(Job.decode(listed.job.encode())?)?
         assert c.allow_origins == listed.job.allow_origins && !c.allow_file

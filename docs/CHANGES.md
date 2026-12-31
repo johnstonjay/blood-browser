@@ -46,3 +46,15 @@ jar nor a profile. See [ADR 0003](adr/0003-ephemeral-cookies-and-profile.md).
 **Verified.** `blood test pkg/app/cli_tests.blood pkg/app/cdp_tests.blood`:
 35 passed. Smoke `--js`: 54 passed. `--ephemeral --cookie-jar` exits 2.
 Browser SHA-256 `063d3058cb6e907cf8ed2b9f4bf4b88c5d7bb33b4262ca846913e1fe2bc4e946`.
+
+## Host allowlist
+
+**Why.** `--allow-origin` is exact-origin. A portal session needs a host list
+that includes subdomains.
+
+**What.** `--allow-hosts`. See [ADR 0004](adr/0004-host-allowlist.md).
+
+**Verified.** Policy and CLI tests: 27 passed. `text https://example.com
+--allow-hosts example.com` succeeded. The same URL with
+`--allow-hosts example.org` exited 4. Smoke `--js`: 54 passed. Browser
+SHA-256 `34fdcca47f15d669cbf0ff4815e399b2ad1c40cab422ff7c7c526dc3523cdeb0`.

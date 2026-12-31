@@ -15,6 +15,8 @@ browser is safe as a Chromium replacement.
   missing staple, and `--pin-spki host=base64` for allowlisted hosts.
 - Pass `--ephemeral` so cookies and profile data stay in memory. Do not use
   `--cookie-jar` or a saved profile for a logged-in session.
+- Pass `--allow-hosts` with every host the session needs, including login and
+  asset hosts.
 - Keep CDP, WebDriver, HTTP and MCP on loopback. Set `BLOOD_BROWSER_TOKEN`.
 - CLI and CDP allow `file://` and private networks by default. Pass
   `--block-private-networks`. MCP stdio already blocks those by default.

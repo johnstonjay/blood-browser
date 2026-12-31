@@ -367,6 +367,8 @@ pub struct Config {
     pub http2: bool = true
     pub block: Vec<Dest> = []
     pub block_hosts: Vec<str> = []
+    /// When nonempty, only these hosts and their subdomains may be contacted.
+    pub allow_hosts: Vec<str> = []
     pub block_requests: Vec<RequestBlock> = []
     /// Exact, canonical origin grants. An empty set preserves unrestricted
     /// browser behavior. This never grants access to private addresses.

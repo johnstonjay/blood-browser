@@ -43,6 +43,9 @@ test "per-browser network grants compare the whole normalized origin" {
     for u in ["http://example.test/","https://example.test:444/","https://sub.example.test","http://127.0.0.1:5001/","ws://127.0.0.1:5000/"] {
         assert !origin_allowed(c,std.url.parse(u)?)
         assert origin_allowed(Config {},std.url.parse(u)?)
+    assert host_allowed(Config {}, "cdn.example.com")
+    assert host_allowed(Config { allow_hosts: ["example.com"] }, "a.example.com")
+    assert !host_allowed(Config { allow_hosts: ["example.com"] }, "evil.test")
     }
 }
 
