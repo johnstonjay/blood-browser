@@ -26,7 +26,8 @@ browser is safe as a Chromium replacement.
   asset hosts. `*` is refused. CDP and the CLI both refuse `file://` while
   the list is set.
 - MCP accepts the same `--allow-hosts`, `--require-ocsp`, `--pin-spki`, and
-  `--ephemeral` flags. Add `--mcp-guard` to refuse search, form changes,
+  `--ephemeral` flags. `--secret-fd NAME=https://origin,FD` reads a stdio
+  MCP secret once from an inherited descriptor and closes it. Add `--mcp-guard` to refuse search, form changes,
   script evaluation, and the cookies tool. The guard needs `--allow-hosts`.
   Screenshot, HTML, and Markdown can still return page data. Keep that
   output in the sandbox session folder and wipe the folder when the session

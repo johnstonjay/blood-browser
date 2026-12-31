@@ -76,6 +76,7 @@ the job limit, so a hung shard still uploads its log. Light shards stay at 2.
 One job builds the portable browser and stores `dist/blood-browser` in the
 Actions cache. The key is the runner OS, `package.lock`, `workspace.blood`,
 and the commit. Integration downloads that artifact and does not rebuild. It also runs
-`pkg/tls12/tools/ocsp_staple.py` and `tests/net/allow_hosts.py`.
+`pkg/tls12/tools/ocsp_staple.py`, `tests/net/allow_hosts.py`, and
+`tests/secret_fd.py`.
 A later workflow can restore the same cache key. The commit is part of the
 key so a source change cannot reuse an older binary.
