@@ -58,6 +58,15 @@ priv fn kind_of(d: net.Dest) -> str {
     }
 }
 
+/// MCP names a pin mismatch and the host. The pin itself stays out of the error.
+priv fn pin_mismatch_text(message: str) -> str {
+    let at = message.find(" for ") ?? return "SPKI pin mismatch"
+    let host = base.own(message[at + 5..])
+    if host.ends_with(".") { host = base.own(host[..host.len() - 1]) }
+    if host == "" { return "SPKI pin mismatch" }
+    "SPKI pin mismatch for $host"
+}
+
 /// Chrome's name for what went wrong.
 priv fn net_error(k: net.ErrorKind, message: str) -> str {
     if k is .Protocol && message == "Service worker failed to respond" { return "net::ERR_FAILED" }
@@ -307,7 +316,10 @@ priv fn net_notes(mut c: Cdp, mut p: web.Page) {
                 let error = net_error(kind, message)
                 log_failure(mut c, id.raw, kind, message, error, p.host.io.now_ms())
                 request_failed(mut c, id.raw, error, kind is .Aborted && error == "net::ERR_ABORTED", "$kind: $message")
-                if c.nav is .Some(n) && n.req == id.raw { nav_failed(mut c, mut p, error) }
+                if c.nav is .Some(n) && n.req == id.raw {
+                    let shown = if c.tools.seq != 0 && message.contains("SPKI pin") { pin_mismatch_text(message) } else { error }
+                    nav_failed(mut c, mut p, shown)
+                }
                 else { finish_frame_request(mut c, mut p, id, .None) }
             }
         }

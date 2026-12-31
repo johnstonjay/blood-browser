@@ -234,6 +234,7 @@ priv fn set_network(mut job: Job, config: CdpPageConfig) {
     job.require_ocsp = config.require_ocsp
     job.require_ocsp_hosts = config.require_ocsp_hosts.clone()
     job.spki_pins = config.spki_pins.clone()
+    job.ca_files = config.ca_files.clone()
 }
 
 /// Return the ticket only after the page, its popups, workers and heaps
