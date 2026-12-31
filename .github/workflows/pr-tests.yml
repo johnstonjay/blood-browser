@@ -215,6 +215,8 @@ jobs:
           packaging/ci/install-runner-deps.sh clang lld fonts-liberation
           ./install.sh toolchain
       - name: Run validation
+        # Fail the step before the job limit so a hung shard still uploads its log.
+        timeout-minutes: ${{ startsWith(matrix.lane, 'heavy-') && 22 || 55 }}
         shell: bash
         env:
           LANE: ${{ matrix.lane }}
