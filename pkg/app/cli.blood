@@ -124,6 +124,7 @@ priv fn page_spec_with_intro(move intro: str) -> cli.Spec {
     option(mut s, "allow-origin", "", "Contact only this exact origin, and no local files: https://example.org (repeatable)")
     flag(mut s, "insecure", "Skip TLS certificate verification")
     flag(mut s, "require-ocsp", "Refuse a TLS handshake that has no valid OCSP staple")
+    option(mut s, "require-ocsp-hosts", "", "Require a staple only for these exact hosts: portal.example,login.example")
     option(mut s, "pin-spki", "", "Pin a host to a base64 SHA-256 of its certificate SPKI: example.org=BASE64 (repeatable)")
     option(mut s, "ca-file", "", "PEM file of extra certificate authorities to trust")
     option(mut s, "host-resolver-rules", "", "MAP rules, for example MAP site.example.test 127.0.0.1")
@@ -226,6 +227,14 @@ priv fn batch(what: What, m: cli.Matches) -> Batch needs { std.sys.Fs, std.sys.S
     }
     for name in ["landscape","print-background","header-footer","tagged-pdf","dark","full-page","transparent","main-only","prefer-markdown","insecure","require-ocsp","json","timings"] {
         if has(m, name) { set_field(mut r, name.replace("-", "_"), .Bool(true), true)? }
+    }
+    if has(m, "require-ocsp") && has(m, "require-ocsp-hosts") { fail bad("use --require-ocsp or --require-ocsp-hosts, not both") }
+    for raw in values(m, "require-ocsp-hosts") {
+        for part in raw.split(",") {
+            if part.trim() == "" { continue }
+            if r.job.require_ocsp_hosts.len() >= 128 { fail bad("At most 128 OCSP hosts") }
+            r.job.require_ocsp_hosts.push(checked_ocsp_host(part)?)
+        }
     }
     for v in values(m, "pin-spki") {
         if r.job.spki_pins.len() >= 128 { fail bad("At most 128 SPKI pins") }

@@ -37,12 +37,18 @@ priv fn finish_revocation(mut c: Conn, cl: Client) fails { Error } {
     check_pins(c, cl)?
     let must = leaf_must_staple(c.leaf.view_of())
     if c.staple.is_empty() {
-        if must || c.require_ocsp {
+        if must || c.require_ocsp || ocsp_host_listed(c, cl) {
             fail Error { kind: .Revoked, message: if must { "The server's certificate requires an OCSP staple, and none was sent." } else { "This connection requires an OCSP staple, and none was sent." }, answer: AL_BAD_CERT }
         }
         return
     }
     check_staple(c, cl)?
+}
+
+priv fn ocsp_host_listed(c: Conn, cl: Client) -> bool {
+    let host = pin_host(c.host)
+    for name in cl.require_ocsp_hosts { if name == host { return true } }
+    false
 }
 
 priv fn check_pins(c: Conn, cl: Client) fails { Error } {

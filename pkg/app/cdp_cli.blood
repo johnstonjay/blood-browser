@@ -52,7 +52,7 @@ priv fn request_block(value: str) -> net.RequestBlock fails { ApiError } {
 
 /// Only these launch switches also consume a value in the next argument.
 priv fn launch_takes_value(name: str) -> bool {
-    name is "--port" | "--remote-debugging-port" | "--host" | "--token" | "--max-clients" | "--window-size" | "--user-agent" | "--proxy-server" | "--page-memory-mb" | "--allow-origin" | "--allow-hosts" | "--pin-spki"
+    name is "--port" | "--remote-debugging-port" | "--host" | "--token" | "--max-clients" | "--window-size" | "--user-agent" | "--proxy-server" | "--page-memory-mb" | "--allow-origin" | "--allow-hosts" | "--pin-spki" | "--require-ocsp-hosts"
 }
 
 /// Chrome's flags that mean something here. The many others it takes are accepted and ignored: launchers
@@ -151,6 +151,13 @@ priv fn cdp_config(args: [str], secret: str) -> CdpConfig fails { ApiError } {
             "--host-resolver-rules" => c.page.host_rules = value
             "--ignore-certificate-errors" => c.page.insecure = true
             "--require-ocsp" => c.page.require_ocsp = true
+            "--require-ocsp-hosts" => {
+                for part in value.split(",") {
+                    if part.trim() == "" { continue }
+                    if c.page.require_ocsp_hosts.len() >= 128 { fail bad("At most 128 OCSP hosts") }
+                    c.page.require_ocsp_hosts.push(checked_ocsp_host(part)?)
+                }
+            }
             "--pin-spki" => {
                 if c.page.spki_pins.len() >= 128 { fail bad("At most 128 SPKI pins") }
                 c.page.spki_pins.push(checked_spki_pin(value)?)
@@ -162,6 +169,7 @@ priv fn cdp_config(args: [str], secret: str) -> CdpConfig fails { ApiError } {
     }
     // Validate only the final setting: --no-proxy-server wins regardless of
     // ordering and may deliberately suppress an otherwise invalid proxy flag.
+    if c.page.require_ocsp && !c.page.require_ocsp_hosts.is_empty() { fail bad("use --require-ocsp or --require-ocsp-hosts, not both") }
     if no_proxy_server { c.page.proxy = "" }
     if !c.page.proxy.is_empty() {
         let trial = net.Config {}

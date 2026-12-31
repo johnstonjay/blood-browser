@@ -126,6 +126,7 @@ pub struct Client {
     priv extra: Vec<Vec<u8>>
     priv tickets: Vec<Ticket>
     priv pins: Vec<SpkiPin>
+    priv require_ocsp_hosts: Vec<str>
 }
 
 /// SHA-256 of a certificate SubjectPublicKeyInfo, bound to one host.
@@ -135,7 +136,14 @@ pub struct SpkiPin {
 }
 
 pub fn Client.new(move roots: tls.TrustStore, move options: Options) -> Client {
-    Client { options, roots, extra: [], tickets: [], pins: [] }
+    Client { options, roots, extra: [], tickets: [], pins: [], require_ocsp_hosts: [] }
+}
+
+/// Require a staple for this exact host when the client-wide switch is off.
+pub fn Client.add_ocsp_host(mut cl: Client, host: str) {
+    let name = pin_host(host)
+    if name.is_empty() || cl.require_ocsp_hosts.len() >= 128 { return }
+    cl.require_ocsp_hosts.push(name)
 }
 
 /// Pin `host` to one SPKI SHA-256. Repeat to allow a backup key. Empty means no pins.
