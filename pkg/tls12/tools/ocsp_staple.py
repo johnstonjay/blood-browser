@@ -119,6 +119,18 @@ def main():
 
     p, proc = serve(["-cert", "leaf.pem", "-key", "leaf.key", "-tls1_2", "-status_file", "good.der"])
     expect("1.2 good staple", probe(p), True)
+    resumed = probe(p, "--times", "2")
+    expect("1.2 second handshake can resume", resumed, True)
+    if resumed[1].count("resumed=true") != 1:
+        bad += 1
+        print("BAD  1.2 second handshake can resume")
+        print(resumed[1])
+    held = probe(p, "--times", "2", "--require-ocsp")
+    expect("1.2 require-ocsp does not resume", held, True)
+    if "resumed=true" in held[1]:
+        bad += 1
+        print("BAD  1.2 require-ocsp does not resume")
+        print(held[1])
     expect("1.2 good staple require-ocsp", probe(p, "--require-ocsp"), True)
     expect("1.2 matching pin", probe(p, "--pin-spki", f"{HOST}={pin}"), True)
     expect("1.2 pin host trailing dot", probe(p, "--pin-spki", f"{HOST.upper()}.={pin}"), True)

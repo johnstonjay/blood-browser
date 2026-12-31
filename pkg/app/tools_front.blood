@@ -132,8 +132,8 @@ priv fn tools_call(mut f: Front,mut browser:ToolBrowser,seq:u64,name:str,args:st
     let why = tool_validate(tool,args)
     if why != "" { return .Some(tool_bad(why)) }
     if !tool_admit(mut f.cfg.tool_policy.rate,std.perf.now_ns()) { return .Some(tool_bad("Busy. Retry in one second.")) }
-    if f.cfg.tool_policy.guard && (name is "search" | "click" | "fill" | "select" | "check" | "press" | "evaluate" | "upload") {
-        return .Some(tool_bad("Blocked by --mcp-guard. This tool can submit a form or leave the allowlist."))
+    if f.cfg.tool_policy.guard && (name is "search" | "click" | "fill" | "select" | "check" | "press" | "evaluate" | "upload" | "cookies") {
+        return .Some(tool_bad("Blocked by --mcp-guard. This tool can submit a form, read cookies, or leave the allowlist."))
     }
     let timeout = j_num(args,"timeoutMs",30000.0).to_u64()
     // A continuation reads the tab list produced by the first request.

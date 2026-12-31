@@ -46,11 +46,10 @@ git rev-parse HEAD
 sha256sum ./out/bin/blood-browser
 ```
 
-The provenance workflow restores the cached portable browser when the pull
-request build already stored it, and otherwise builds that same binary. It
-uploads the commit, toolchain, and SHA-256. A matching SHA-256 means this
-checkout produced the same bytes on that runner. It is not a claim that
-every machine produces the same binary.
+The provenance workflow checks out the pull request head SHA, not GitHub's
+merge commit, and builds that tree. It uploads the binary with
+`provenance.txt` and records a build attestation for the binary. The record
+contains the head commit, the toolchain, and the SHA-256.
 
 `tests/net/local.py` needs the Python packages `cryptography`, `h2`, `brotli`
 and `zstandard`.

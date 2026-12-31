@@ -123,6 +123,8 @@ pub struct Job {
     pub insecure: bool = false
     pub require_ocsp: bool = false
     pub spki_pins: Vec<str> = []
+    /// Extra PEM certificate authorities to trust, for a private test CA.
+    pub ca_files: Vec<str> = []
     pub allow_private: bool = true
     pub allow_file: bool = true
     /// The only origins the page may contact, in the form `exact_origin` gives. Empty for all.

@@ -6,6 +6,8 @@ on:
 
 permissions:
   contents: read
+  id-token: write
+  attestations: write
 
 jobs:
   provenance:
@@ -15,17 +17,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Restore the browser build
-        id: browser-cache
-        uses: actions/cache@v4
-        with:
-          path: dist
-          key: blood-browser-${{ runner.os }}-${{ hashFiles('package.lock', 'workspace.blood') }}-${{ github.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Confirm the pull request head
+        run: |
+          set -euo pipefail
+          head="${{ github.event.pull_request.head.sha || github.sha }}"
+          test "$(git rev-parse HEAD)" = "$head"
       - name: Provision compiler memory
-        if: steps.browser-cache.outputs.cache-hit != 'true'
         run: packaging/ci/provision-compiler-memory.sh
       - name: Install compiler dependencies and Blood
-        if: steps.browser-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           packaging/ci/install-runner-deps.sh clang lld fonts-liberation
@@ -35,8 +35,6 @@ jobs:
           set -euo pipefail
           packaging/ci/portable-browser-build.sh
           test -f dist/toolchain.txt
-          git rev-parse HEAD
-          sha256sum ./dist/blood-browser
           {
             echo "commit=$(git rev-parse HEAD)"
             echo "toolchain=$(cat dist/toolchain.txt)"
@@ -45,4 +43,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: blood-browser-provenance
-          path: provenance.txt
+          path: |
+            provenance.txt
+            dist/blood-browser
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/blood-browser

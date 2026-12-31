@@ -125,6 +125,8 @@ priv fn page_spec_with_intro(move intro: str) -> cli.Spec {
     flag(mut s, "insecure", "Skip TLS certificate verification")
     flag(mut s, "require-ocsp", "Refuse a TLS handshake that has no valid OCSP staple")
     option(mut s, "pin-spki", "", "Pin a host to a base64 SHA-256 of its certificate SPKI: example.org=BASE64 (repeatable)")
+    option(mut s, "ca-file", "", "PEM file of extra certificate authorities to trust")
+    option(mut s, "host-resolver-rules", "", "MAP rules, for example MAP site.example.test 127.0.0.1")
     flag(mut s, "no-javascript", "Disable page scripts")
     flag(mut s, "dark", "Prefer dark mode")
     option(mut s, "block-hosts", "", "Hosts not to contact, subdomains included: ads.example,stats.example (repeatable)")
@@ -263,6 +265,8 @@ priv fn batch(what: What, m: cli.Matches) -> Batch needs { std.sys.Fs, std.sys.S
         if r.job.allow_origins.len() >= 128 { fail bad("At most 128 allowed origins") }
         r.job.allow_origins.push(site)
     }
+    if has(m, "ca-file") { r.job.ca_files.push(value(m, "ca-file", "")) }
+    if has(m, "host-resolver-rules") { r.job.host_rules = value(m, "host-resolver-rules", "") }
     if has(m, "block-private-networks") { r.job.allow_private = false }
     // A file: URL has neither a network address nor an origin to check, so either limit refuses it.
     r.job.allow_file = r.job.allow_private && r.job.allow_origins.is_empty() && r.job.allow_hosts.is_empty()

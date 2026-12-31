@@ -18,7 +18,8 @@ Both: --allow-origin URL (repeat to restrict browser network origins);
   --window-size WIDTHxHEIGHT (800x600, alias: --viewport); --download-dir DIR to enable saving downloads.
   --allow-hosts LIST; --require-ocsp; --pin-spki host=BASE64; --ephemeral; --mcp-guard.
 Without --tools all tools are available. Local files and private networks are off by default.
---mcp-guard needs --allow-hosts. It refuses search, form-changing tools, and navigation off that list.
+--mcp-guard needs --allow-hosts. It refuses search, form-changing tools, the cookies tool, and navigation off that list.
+Screenshot, HTML and Markdown can still return page data. Keep that output in the sandbox session folder and wipe the folder when the session ends.
 """
 
 priv fn mcp_command(args: Vec<str>) -> u8 needs { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sys } fails { ApiError, std.sys.IoError } {

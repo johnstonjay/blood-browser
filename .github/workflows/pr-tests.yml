@@ -151,6 +151,8 @@ jobs:
           blood build netprobe.main -o /tmp/net-release
           python3 pkg/tls12/tools/ocsp_staple.py /tmp/bb-tls12-probe
           python3 tests/net/allow_hosts.py /tmp/net-release "$HOME/.local/bin/blood-browser"
+          python3 tests/browser_policy.py "$HOME/.local/bin/blood-browser"
+          python3 tests/mcp_guard.py "$HOME/.local/bin/blood-browser"
 
       - name: Browser smoke, native WebDriver, and Docker integration
         shell: bash

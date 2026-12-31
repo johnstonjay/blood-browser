@@ -350,7 +350,9 @@ pub fn Io.load_roots(mut io: Io) needs { std.sys.Fs, std.sys.TlsRoots } {
     io.roots_loaded = io.unix
     io.roots_insecure = io.config.insecure
     io.roots_custom_ca = !io.config.ca_files.is_empty()
-    let client = tls12.Client.new(move store, tls12.Options { insecure: io.config.insecure, require_ocsp: io.config.require_ocsp })
+    // A resumed session skips the pin and staple checks, so those policies open a fresh handshake.
+    let resume = io.config.spki_pins.is_empty() && !io.config.require_ocsp
+    let client = tls12.Client.new(move store, tls12.Options { insecure: io.config.insecure, require_ocsp: io.config.require_ocsp, resume })
     for pin in io.config.spki_pins.clone() { add_config_pin(mut client, pin) }
     io.roots.push(move client)
 }

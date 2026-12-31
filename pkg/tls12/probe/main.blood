@@ -88,7 +88,8 @@ priv fn run(a: Args) -> u8 needs { std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys
     let t0 = std.sys.Clock.now()
     let roots = if a.ca.is_empty() { tls.TrustStore.system()? } else { tls.TrustStore.from_pem(std.sys.Fs.read(a.ca)?)? }
     let load = std.sys.Clock.now() - t0
-    let client = tls12.Client.new(move roots, tls12.Options { insecure: a.insecure, versions: a.versions, require_ocsp: a.require_ocsp })
+    let resume = a.pins.is_empty() && !a.require_ocsp
+    let client = tls12.Client.new(move roots, tls12.Options { insecure: a.insecure, versions: a.versions, require_ocsp: a.require_ocsp, resume })
     for pin in a.pins {
         let eq = pin.find("=") ?? 0
         if eq == 0 || eq + 1 >= pin.len() { return say("error=setup pin=$pin", 2) }

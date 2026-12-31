@@ -26,8 +26,13 @@ browser is safe as a Chromium replacement.
   asset hosts. `*` is refused. CDP and the CLI both refuse `file://` while
   the list is set.
 - MCP accepts the same `--allow-hosts`, `--require-ocsp`, `--pin-spki`, and
-  `--ephemeral` flags. Add `--mcp-guard` to refuse search, form changes, and
-  script evaluation. The guard needs `--allow-hosts`.
+  `--ephemeral` flags. Add `--mcp-guard` to refuse search, form changes,
+  script evaluation, and the cookies tool. The guard needs `--allow-hosts`.
+  Screenshot, HTML, and Markdown can still return page data. Keep that
+  output in the sandbox session folder and wipe the folder when the session
+  ends.
+- `--pin-spki` or `--require-ocsp` turns off TLS session resumption, so each
+  connection rechecks the pin and the staple.
 - Keep CDP, WebDriver, HTTP and MCP on loopback. Set `BLOOD_BROWSER_TOKEN`.
 - CLI and CDP allow private networks by default. Pass
   `--block-private-networks`. MCP stdio already blocks private networks and
