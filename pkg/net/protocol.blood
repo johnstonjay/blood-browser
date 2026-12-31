@@ -351,6 +351,10 @@ pub struct Config {
     pub max_per_host: u32 = 6
     /// Accept bad certificates. Off unless the user asks.
     pub insecure: bool = false
+    /// Require a valid OCSP staple on every verified handshake.
+    pub require_ocsp: bool = false
+    /// `host=base64-sha256` SPKI pins. Empty means no pins.
+    pub spki_pins: Vec<str> = []
     /// For runs that must repeat: initial page date in Unix milliseconds; 0 for real time.
     pub clock_ms: f64 = 0.0
     /// PEM files with more certificate authorities to trust.

@@ -16,6 +16,9 @@ All notable changes to Blood Browser are documented in this file.
 
 - Source builds now require Blood 0.0.28. Toolchains through 0.0.23 are covered
   by compiler memory-safety advisories, including GHSA-3fm7-8g2x-5g6g.
+- TLS now requests and checks OCSP staples, honors must-staple, and can fail
+  closed with `--require-ocsp`. `--pin-spki` pins a host to a certificate
+  public key. Live OCSP and CRL fetches are still not done.
 
 - Sped up case-insensitive attribute selector matching by comparing without
   allocating lower-case copies of the element and selector values.

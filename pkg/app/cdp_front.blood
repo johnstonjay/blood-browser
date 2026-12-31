@@ -151,6 +151,8 @@ priv struct CdpPageConfig {
     proxy: str = ""
     no_proxy: str = ""
     insecure: bool = false
+    require_ocsp: bool = false
+    spki_pins: Vec<str> = []
     browser_insecure: bool = false
     /// May clients read files of this machine, for uploads and `file:` pages, and write downloads?
     files: bool = true

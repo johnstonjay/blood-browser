@@ -33,8 +33,10 @@ Source builds of this fork use Blood 0.0.28. Do not rebuild it with Blood
 0.0.21 or any other toolchain through 0.0.23: those compilers are covered by
 memory-safety advisories, including GHSA-3fm7-8g2x-5g6g.
 
-The TLS stack is still first-party and unaudited, and this toolchain change
-does not add revocation checking. Cookies and profiles are still stored as
-plaintext JSON. Until later changes land, use this build for public pages
-inside the sandbox wrapper, with no logins. See
-[docs/SECURITY-SETUP.md](docs/SECURITY-SETUP.md).
+The TLS stack is still first-party and unaudited. It now checks OCSP staples
+when a server sends one, refuses must-staple certificates without a valid
+staple, and can require a staple with `--require-ocsp`. It still does not
+fetch OCSP or CRLs. `--pin-spki` can pin a host to a known public key.
+Cookies and profiles are still stored as plaintext JSON. Until later changes
+land, use this build for public pages inside the sandbox wrapper, with no
+logins. See [docs/SECURITY-SETUP.md](docs/SECURITY-SETUP.md).

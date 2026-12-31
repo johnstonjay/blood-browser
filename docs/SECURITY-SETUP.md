@@ -10,8 +10,9 @@ browser is safe as a Chromium replacement.
 - Run the browser inside the bubblewrap wrapper used for this work. Worker
   processes are not a sandbox.
 - Until later changes land, use public pages only. Do not log in. Cookies and
-  profiles are stored as plaintext JSON. The TLS stack does not check
-  revocation.
+  profiles are stored as plaintext JSON.
+- TLS checks a staple when one is sent. Pass `--require-ocsp` to refuse a
+  missing staple, and `--pin-spki host=base64` for allowlisted hosts.
 - Keep CDP, WebDriver, HTTP and MCP on loopback. Set `BLOOD_BROWSER_TOKEN`.
 - CLI and CDP allow `file://` and private networks by default. Pass
   `--block-private-networks`. MCP stdio already blocks those by default.

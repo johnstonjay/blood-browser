@@ -462,6 +462,7 @@ priv fn set_field(mut r: ApiRequest, name: str, v: std.json.Value, loose: bool) 
         "proxy" => r.job.proxy = check_proxy(want_str(name, v)?)?
         "no_proxy" => r.job.no_proxy = want_list(name, v, loose)?
         "insecure" => r.job.insecure = want_bool(name, v, loose)?
+        "require_ocsp" => r.job.require_ocsp = want_bool(name, v, loose)?
         "http2" => r.job.http2 = want_bool(name, v, loose)?
         "block" => { r.job.block = []; for b in want_list(name, v, loose)? { r.job.block.push(block_type(b)?) } }
         "block_hosts" => r.job.block_hosts = want_list(name, v, loose)?

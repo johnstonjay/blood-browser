@@ -17,6 +17,6 @@ Blood 0.0.28 toolchain.
 
 ## What this change does not do
 
-It does not add revocation checking, cookie encryption, or a host allowlist.
-Those are later pull requests stacked on this one. TLS remains unaudited.
-The browser is still not a Chromium replacement.
+The toolchain pull request does not add cookie encryption or a host allowlist.
+Those are later pull requests. The OCSP change is stacked on the toolchain
+branch. TLS remains unaudited. The browser is still not a Chromium replacement.
