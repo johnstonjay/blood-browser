@@ -52,7 +52,8 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     name: Build browser
-    timeout-minutes: 60
+    # One 15-minute attempt, then one retry, plus setup.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
         with:
@@ -73,7 +74,7 @@ jobs:
           packaging/ci/install-runner-deps.sh clang lld fonts-liberation binutils
           ./install.sh toolchain
       - name: Build browser
-        run: packaging/ci/portable-browser-build.sh
+        run: packaging/ci/retry-timeout.sh 900 packaging/ci/portable-browser-build.sh
       - uses: actions/upload-artifact@v4
         with:
           name: blood-browser-linux
@@ -191,8 +192,8 @@ jobs:
           && (startsWith(matrix.lane, 'heavy-') && 'jog-max-16vcpu' || 'jog-max-8vcpu')
           || 'ubuntu-24.04' }}
     name: ${{ matrix.lane == 'check' && 'Workspace check' || matrix.lane == 'inventory' && 'Unit test inventory' || format('Unit tests ({0})', matrix.lane) }}
-    # Hosted runners are slower than the Jog pool this timeout was written for.
-    timeout-minutes: 60
+    # A hung heavy shard is killed after 10 minutes and retried once.
+    timeout-minutes: ${{ startsWith(matrix.lane, 'heavy-') && 15 || 60 }}
     strategy:
       fail-fast: false
       matrix:
@@ -238,7 +239,8 @@ jobs:
               python3 -B packaging/ci/test/blood_test_shard_test.py
               unit --inventory
               ;;
-            heavy-*|light-*) unit --shard "$LANE" ;;
+            heavy-*) BLOOD_QUERY_V2_COLD=1 packaging/ci/retry-timeout.sh 600 python3 packaging/ci/blood_test_shard.py --heavy-count "$HEAVY_SHARDS" --light-count "$light_shards" --shard "$LANE" ;;
+            light-*) unit --shard "$LANE" ;;
             *) echo "Unknown validation lane: $LANE" >&2; exit 1 ;;
           esac
 
