@@ -1,15 +1,24 @@
 #!/usr/bin/env bash
 # Run a command with a time limit. If it hangs or fails, print the tail and try once more.
+# Write the command output to a file. A pipe stays open when a detached child keeps
+# stdout, and the job then runs until GitHub cancels it.
 set -euo pipefail
 seconds=$1
 shift
 log=$(mktemp)
 attempt=1
+status=1
 while (( attempt <= 2 )); do
   echo "attempt $attempt of 2, limit ${seconds}s: $*"
+  : > "$log"
   set +e
-  timeout --signal=TERM --kill-after=30 "$seconds" "$@" 2>&1 | tee "$log"
-  status=${PIPESTATUS[0]}
+  timeout --signal=TERM --kill-after=30 "$seconds" "$@" >"$log" 2>&1 &
+  pid=$!
+  tail -n +1 -f --pid="$pid" "$log" &
+  tailpid=$!
+  wait "$pid"
+  status=$?
+  wait "$tailpid" || true
   set -e
   if (( status == 0 )); then
     rm -f "$log"
