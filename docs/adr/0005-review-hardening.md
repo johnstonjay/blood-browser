@@ -25,7 +25,8 @@ that this fork does not have.
   host. Page content cannot turn the flag off.
 - CDP with `--allow-hosts` or `--allow-origin` refuses local files.
 - `--ephemeral` still writes `fonts.idx` under the cache directory. That
-  file lists local font paths and sizes. It does not hold cookies or page
+  file stores font paths, sizes, modification times, names, and character
+  coverage. It does not hold cookies or page
   content.
 - Pull-request CI on this fork uses `ubuntu-24.04`. The provenance workflow
   records the commit, toolchain, and binary SHA-256.

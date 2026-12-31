@@ -19,8 +19,9 @@ browser is safe as a Chromium replacement.
   malformed pin stops startup.
 - Pass `--ephemeral` so cookies and profile data stay in memory. Do not use
   `--cookie-jar` or a saved profile for a logged-in session. The font index
-  `fonts.idx` may still be written under the cache directory. It lists local
-  font files, not cookies or page content.
+  `fonts.idx` may still be written under the cache directory. It stores font
+  paths, sizes, modification times, names, and character coverage, not cookies
+  or page content.
 - Pass `--allow-hosts` with every host the session needs, including login and
   asset hosts. `*` is refused. CDP and the CLI both refuse `file://` while
   the list is set.

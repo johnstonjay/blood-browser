@@ -38,5 +38,6 @@ a sandboxed session.
 
 `--ephemeral` sessions lose cookies when the process exits. Disk jars and
 profiles remain plaintext unless the caller avoids them. The font index
-`fonts.idx` can still be written under the cache directory. It records local
-font paths and sizes, not cookies or page content.
+`fonts.idx` can still be written under the cache directory. It stores font
+paths, sizes, modification times, font names, and character coverage. It does
+not hold cookies or page content.

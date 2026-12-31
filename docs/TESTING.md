@@ -29,8 +29,11 @@ python3 pkg/tls12/tools/matrix.py /tmp/bb-tls12-probe
 python3 pkg/tls12/tools/ocsp_staple.py /tmp/bb-tls12-probe
 blood build netprobe.main -o /tmp/net-release
 timeout 200 python3 tests/net/local.py /tmp/net-release --bench 10000
-python3 tests/net/allow_hosts.py /tmp/net-release
+python3 tests/net/allow_hosts.py /tmp/net-release ./out/bin/blood-browser
 ```
+
+The pull request integration job runs both scripts. The browser argument is
+the cached build artifact.
 
 ## Build provenance
 
@@ -66,6 +69,7 @@ minutes. Light shards stay at 2.
 
 One job builds the portable browser and stores `dist/blood-browser` in the
 Actions cache. The key is the runner OS, `package.lock`, `workspace.blood`,
-and the commit. Integration downloads that artifact and does not rebuild.
+and the commit. Integration downloads that artifact and does not rebuild. It also runs
+`pkg/tls12/tools/ocsp_staple.py` and `tests/net/allow_hosts.py`.
 A later workflow can restore the same cache key. The commit is part of the
 key so a source change cannot reuse an older binary.

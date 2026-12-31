@@ -141,6 +141,17 @@ jobs:
           sh tests/buildtime/installer.sh
           python3 packaging/test-update-notice.py "$HOME/.local/bin/blood-browser"
 
+      - name: OCSP staple and host allowlist checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.blood/bin:$PATH"
+          ./install.sh toolchain
+          blood build tls12.probe.main -o /tmp/bb-tls12-probe
+          blood build netprobe.main -o /tmp/net-release
+          python3 pkg/tls12/tools/ocsp_staple.py /tmp/bb-tls12-probe
+          python3 tests/net/allow_hosts.py /tmp/net-release "$HOME/.local/bin/blood-browser"
+
       - name: Browser smoke, native WebDriver, and Docker integration
         shell: bash
         run: |
