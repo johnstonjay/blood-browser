@@ -22,6 +22,17 @@ Blood 0.0.28's HTTP package depends on Blood's `html` package. This browser's
 parser is `html5`. A leftover `pkg/html` tree or `namespace html` in the
 parser will not build.
 
+## Pull request checks stay queued
+
+This fork has no Jog runners. Pull-request build and test jobs use
+`ubuntu-24.04`. If a job still asks for `jog-max-16vcpu`, the workflow on
+that branch is the older one.
+
+## `--pin-spki` or `--allow-hosts` exits immediately
+
+A pin must be `host=` plus base64 of a 32-byte SHA-256. `--allow-hosts *`
+is refused because it would allow every host.
+
 ## Smoke test fails on Node 18
 
 The smoke and CDP tests need a Node version with the global `WebSocket` API.

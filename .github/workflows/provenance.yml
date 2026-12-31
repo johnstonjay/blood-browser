@@ -1,0 +1,41 @@
+name: Build provenance
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  provenance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Provision compiler memory
+        run: packaging/ci/provision-compiler-memory.sh
+      - name: Install compiler dependencies and Blood
+        run: |
+          set -euo pipefail
+          packaging/ci/install-runner-deps.sh clang lld fonts-liberation
+          ./install.sh toolchain
+      - name: Build and record provenance
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.blood/bin:$PATH"
+          ./install.sh build --prefix "$PWD/out"
+          blood --version
+          git rev-parse HEAD
+          sha256sum ./out/bin/blood-browser
+          {
+            echo "commit=$(git rev-parse HEAD)"
+            echo "toolchain=$(blood --version)"
+            echo "sha256=$(sha256sum ./out/bin/blood-browser | awk '{print $1}')"
+          } | tee provenance.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blood-browser-provenance
+          path: provenance.txt

@@ -22,6 +22,9 @@ All notable changes to Blood Browser are documented in this file.
 - `--ephemeral` keeps cookies in memory, refuses `--cookie-jar`, and skips
   loading or saving a profile.
 - `--allow-hosts` limits requests to listed hosts and their subdomains.
+- OCSP staples are checked against the certificate that signed the leaf.
+  Malformed `--pin-spki` values and `--allow-hosts *` stop startup. MCP
+  accepts the hardening flags, and `--mcp-guard` refuses form-changing tools.
 
 - Sped up case-insensitive attribute selector matching by comparing without
   allocating lower-case copies of the element and selector values.

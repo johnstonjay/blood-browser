@@ -38,6 +38,10 @@ test "CDP launch and serve accept only exact network origins" {
     let remote = cdp_config(["serve", "--cdp", "--allow-origin=http://127.0.0.1:8080"], "token")?
     assert remote.page.allow_origins == ["http://127.0.0.1:8080"] && !remote.page.private_networks
     assert cdp_config(["serve", "--cdp"], "")?.page.allow_origins.is_empty()
+    let listed = cdp_config(["serve", "--cdp", "--allow-hosts", "Example.TEST."], "")?
+    assert listed.page.allow_hosts == ["example.test"] && !listed.page.files
+    assert (try cdp_config(["serve", "--cdp", "--allow-hosts", "*"], "")).is_err()
+    assert (try cdp_config(["serve", "--cdp", "--pin-spki", "example.test=abc"], "")).is_err()
     assert (try cdp_config(["--remote-debugging-pipe", "--allow-origin"], "")).is_err()
     for invalid in ["", "file:///tmp", "https://user@a.test", "https://a.test/p", "https://a.test/?q", "https://a.test/#f"] {
         assert (try cdp_config(["serve", "--cdp", "--allow-origin=$invalid"], "")).is_err()

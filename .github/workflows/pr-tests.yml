@@ -50,7 +50,9 @@ jobs:
     if: ${{ !cancelled() }}
     # Once the unit suite is sharded, the optimized portable build is the
     # critical path. Use more cores on the existing trusted Jog route only.
-    runs-on: ${{ (github.event_name == 'merge_group' || needs.jog-access.outputs.eligible == 'true') && 'jog-max-16vcpu' || 'ubuntu-24.04' }}
+    # This fork has no Jog runners. Same-repo pull requests used to wait forever
+    # on jog-max-16vcpu. Pull requests use GitHub-hosted runners.
+    runs-on: ${{ github.event_name == 'merge_group' && 'jog-max-16vcpu' || 'ubuntu-24.04' }}
     name: Build and integration tests
     timeout-minutes: 120
     steps:
@@ -147,7 +149,7 @@ jobs:
     # Reserve the wider existing runner for browser-heavy units, not setup
     # or the lighter package tests. Forks keep the GitHub-hosted runner.
     runs-on: >-
-      ${{ (github.event_name == 'merge_group' || needs.jog-access.outputs.eligible == 'true')
+      ${{ github.event_name == 'merge_group'
           && (startsWith(matrix.lane, 'heavy-') && 'jog-max-16vcpu' || 'jog-max-8vcpu')
           || 'ubuntu-24.04' }}
     name: ${{ matrix.lane == 'check' && 'Workspace check' || matrix.lane == 'inventory' && 'Unit test inventory' || format('Unit tests ({0})', matrix.lane) }}

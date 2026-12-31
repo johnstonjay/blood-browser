@@ -19,4 +19,15 @@ Blood 0.0.28 toolchain.
 
 The toolchain pull request does not add cookie encryption or a host allowlist.
 Those are later pull requests. The OCSP change is stacked on the toolchain
-branch. TLS remains unaudited. The browser is still not a Chromium replacement.
+branch. Review fixes are stacked after the allowlist. TLS remains unaudited.
+The browser is still not a Chromium replacement.
+
+## Review fixes
+
+1. `pkg/tls12/ocsp.blood` accepts an OCSP issuer only when that certificate
+   signed the leaf.
+2. Pin hosts and allowlist hosts are normalized. A bad pin or `--allow-hosts *`
+   stops startup.
+3. MCP accepts the hardening flags. `--mcp-guard` refuses form-changing tools.
+4. CDP with `--allow-hosts` refuses `file://`.
+5. Pull-request jobs use `ubuntu-24.04`, because this fork has no Jog runners.

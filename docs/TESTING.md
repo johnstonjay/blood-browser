@@ -29,7 +29,24 @@ python3 pkg/tls12/tools/matrix.py /tmp/bb-tls12-probe
 python3 pkg/tls12/tools/ocsp_staple.py /tmp/bb-tls12-probe
 blood build netprobe.main -o /tmp/net-release
 timeout 200 python3 tests/net/local.py /tmp/net-release --bench 10000
+python3 tests/net/allow_hosts.py /tmp/net-release
 ```
+
+## Build provenance
+
+From a clean checkout of a known commit, with Blood 0.0.28:
+
+```sh
+./install.sh build --prefix "$PWD/out"
+blood --version
+git rev-parse HEAD
+sha256sum ./out/bin/blood-browser
+```
+
+The provenance workflow runs the same build on `ubuntu-24.04` and uploads
+those three values. A matching SHA-256 means this checkout rebuilt to the
+same bytes on that runner. It is not a claim that every machine produces
+the same binary.
 
 `tests/net/local.py` needs the Python packages `cryptography`, `h2`, `brotli`
 and `zstandard`.

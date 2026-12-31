@@ -114,7 +114,48 @@ def main():
     expect("1.2 good staple", probe(p), True)
     expect("1.2 good staple require-ocsp", probe(p, "--require-ocsp"), True)
     expect("1.2 matching pin", probe(p, "--pin-spki", f"{HOST}={pin}"), True)
+    expect("1.2 pin host trailing dot", probe(p, "--pin-spki", f"{HOST.upper()}.={pin}"), True)
+    expect("1.2 backup pin", probe(p, "--pin-spki", f"{HOST}=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "--pin-spki", f"{HOST}={pin}"), True)
     expect("1.2 wrong pin", probe(p, "--pin-spki", f"{HOST}=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="), False)
+    expect("1.2 malformed pin", probe(p, "--pin-spki", f"{HOST}=abc"), False)
+    forged = bytearray(open(os.path.join(DIR, "good.der"), "rb").read())
+    forged[-1] ^= 0x01
+    open(os.path.join(DIR, "flipped.der"), "wb").write(forged)
+    proc.kill()
+
+    p, proc = serve(["-cert", "leaf.pem", "-key", "leaf.key", "-tls1_2", "-status_file", "flipped.der"])
+    expect("1.2 forged staple signature", probe(p, "--require-ocsp"), False)
+    proc.kill()
+
+    # A second leaf, so the staple names the wrong serial.
+    sh("openssl", "req", "-new", "-newkey", "rsa:2048", "-nodes", "-keyout", "other.key", "-out", "other.csr", "-subj", f"/CN={HOST}")
+    sh("openssl", "x509", "-req", "-in", "other.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial", "-out", "other.pem", "-days", "2", "-extfile", "leaf.ext")
+    other_serial = sh("openssl", "x509", "-in", "other.pem", "-noout", "-serial").strip().split("=", 1)[1]
+    write("index.txt", f"V\t300101000000Z\t\t{other_serial}\tunknown\t/CN={HOST}\n")
+    sh("openssl", "ocsp", "-issuer", "ca.pem", "-cert", "other.pem", "-reqout", "other.req", "-no_nonce")
+    sh("openssl", "ocsp", "-index", "index.txt", "-rsigner", "ca.pem", "-rkey", "ca.key",
+       "-CA", "ca.pem", "-reqin", "other.req", "-respout", "other.der", "-ndays", "1", "-no_nonce")
+    p, proc = serve(["-cert", "leaf.pem", "-key", "leaf.key", "-tls1_2", "-status_file", "other.der"])
+    expect("1.2 staple for the wrong serial", probe(p, "--require-ocsp"), False)
+    proc.kill()
+
+    # Look-alike issuer: same subject as the real CA, different key, signs a good staple.
+    sh("openssl", "req", "-new", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "fake.key", "-out", "fake.pem", "-days", "2", "-config", "ca.cnf")
+    write("index.txt", f"V\t300101000000Z\t\t{serial}\tunknown\t/CN={HOST}\n")
+    write("ca_db.cnf", f"""[ca]\ndefault_ca=CA_default
+[CA_default]\ndir={DIR}\ndatabase=index.txt\nserial=serial\nnew_certs_dir=.\ncertificate=fake.pem\nprivate_key=fake.key\ndefault_md=sha256\npolicy=pol\nunique_subject=no
+[pol]\ncommonName=supplied
+""")
+    sh("openssl", "ocsp", "-issuer", "fake.pem", "-cert", "leaf.pem", "-reqout", "fake.req", "-no_nonce")
+    sh("openssl", "ocsp", "-index", "index.txt", "-rsigner", "fake.pem", "-rkey", "fake.key",
+       "-CA", "fake.pem", "-reqin", "fake.req", "-respout", "lookalike.der", "-ndays", "1", "-no_nonce")
+    p, proc = serve(["-cert", "leaf.pem", "-key", "leaf.key", "-cert_chain", "fake.pem", "-tls1_2", "-status_file", "lookalike.der"])
+    expect("1.2 look-alike issuer staple", probe(p, "--require-ocsp"), False)
+    proc.kill()
+
+    p, proc = serve(["-cert", "leaf.pem", "-key", "leaf.key", "-tls1_2", "-status_file", "good.der"])
+    later = str(int(time.time()) + 3 * 86400)
+    expect("1.2 stale staple", probe(p, "--require-ocsp", "--now", later), False)
     proc.kill()
 
     p, proc = serve(["-cert", "leaf.pem", "-key", "leaf.key", "-tls1_3", "-status_file", "good.der"])

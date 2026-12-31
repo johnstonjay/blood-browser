@@ -227,7 +227,7 @@ priv fn batch(what: What, m: cli.Matches) -> Batch needs { std.sys.Fs, std.sys.S
     }
     for v in values(m, "pin-spki") {
         if r.job.spki_pins.len() >= 128 { fail bad("At most 128 SPKI pins") }
-        r.job.spki_pins.push(v.clone())
+        r.job.spki_pins.push(checked_spki_pin(v)?)
     }
     if has(m, "viewport") {
         if has(m, "width") || has(m, "height") { fail bad("choose --viewport or --width and --height") }
@@ -249,7 +249,15 @@ priv fn batch(what: What, m: cli.Matches) -> Batch needs { std.sys.Fs, std.sys.S
     }
     if has(m, "block") { set_field(mut r, "block", .Str(std.text.join(values(m, "block"), ",")), true)? }
     if has(m, "block-hosts") { set_field(mut r, "block_hosts", .Str(std.text.join(values(m, "block-hosts"), ",")), true)? }
-    if has(m, "allow-hosts") { set_field(mut r, "allow_hosts", .Str(std.text.join(values(m, "allow-hosts"), ",")), true)? }
+    if has(m, "allow-hosts") {
+        for raw in values(m, "allow-hosts") {
+            for part in raw.split(",") {
+                if part.trim() == "" { continue }
+                if r.job.allow_hosts.len() >= 128 { fail bad("At most 128 allowed hosts") }
+                r.job.allow_hosts.push(checked_allow_host(part)?)
+            }
+        }
+    }
     for v in values(m, "allow-origin") {
         let site = exact_origin(v)?
         if r.job.allow_origins.len() >= 128 { fail bad("At most 128 allowed origins") }
