@@ -41,6 +41,8 @@ toolchain pin.
 ## Pull request CI
 
 Pull request jobs run on `ubuntu-24.04`. This fork has no Jog runners.
+A pull request starts those jobs when it is opened, reopened, or synchronized.
+Editing the description does not start another run.
 
 Successful heavy unit-test shards finished in about 3.5 to 7 minutes. The
 workflow splits that pool into 10 shards. Each heavy shard has a 30-minute
