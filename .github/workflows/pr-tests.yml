@@ -192,8 +192,8 @@ jobs:
           && (startsWith(matrix.lane, 'heavy-') && 'jog-max-16vcpu' || 'jog-max-8vcpu')
           || 'ubuntu-24.04' }}
     name: ${{ matrix.lane == 'check' && 'Workspace check' || matrix.lane == 'inventory' && 'Unit test inventory' || format('Unit tests ({0})', matrix.lane) }}
-    # A hung heavy shard is killed after 10 minutes and retried once.
-    timeout-minutes: ${{ startsWith(matrix.lane, 'heavy-') && 15 || 60 }}
+    # Setup, one 600s attempt, and one retry need more than 15 minutes.
+    timeout-minutes: ${{ startsWith(matrix.lane, 'heavy-') && 30 || 60 }}
     strategy:
       fail-fast: false
       matrix:

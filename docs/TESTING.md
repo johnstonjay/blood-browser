@@ -63,10 +63,10 @@ toolchain pin.
 Pull request jobs run on `ubuntu-24.04`. This fork has no Jog runners.
 
 Successful heavy unit-test shards finished in about 3.5 to 7 minutes. The
-workflow splits that pool into 10 shards. Each heavy shard has a 15-minute
-job limit. The test command is killed after 600 seconds and retried once.
-The browser build is killed after 900 seconds and retried once. A timeout
-prints the last test output so the hung test can be named. Light shards
+workflow splits that pool into 10 shards. Each heavy shard has a 30-minute
+job limit, enough for setup, a 600-second attempt, and one retry. Each test
+has a 120-second limit, and the shard prints each test name before it runs.
+The browser build is killed after 900 seconds and retried once. Light shards
 stay at 2.
 
 One job builds the portable browser and stores `dist/blood-browser` in the
