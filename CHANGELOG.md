@@ -21,6 +21,7 @@ All notable changes to Blood Browser are documented in this file.
   public key. Live OCSP and CRL fetches are still not done.
 - `--ephemeral` keeps cookies in memory, refuses `--cookie-jar`, and skips
   loading or saving a profile.
+- `--allow-hosts` limits requests to listed hosts and their subdomains.
 
 - Sped up case-insensitive attribute selector matching by comparing without
   allocating lower-case copies of the element and selector values.

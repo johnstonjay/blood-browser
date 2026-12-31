@@ -466,6 +466,7 @@ priv fn set_field(mut r: ApiRequest, name: str, v: std.json.Value, loose: bool) 
         "http2" => r.job.http2 = want_bool(name, v, loose)?
         "block" => { r.job.block = []; for b in want_list(name, v, loose)? { r.job.block.push(block_type(b)?) } }
         "block_hosts" => r.job.block_hosts = want_list(name, v, loose)?
+        "allow_hosts" => r.job.allow_hosts = want_list(name, v, loose)?
         "timings" => r.job.timings = want_bool(name, v, loose)?
         _ => fail unknown_field(name)
     }

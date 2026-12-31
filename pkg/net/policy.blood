@@ -116,6 +116,11 @@ pub fn bare_host(host: str) -> str from {} {
     if host.starts_with("[") && host.ends_with("]") { net.own(host[1..host.len() - 1]) } else { net.own(host) }
 }
 
+/// Empty `allow_hosts` allows every host. Otherwise the host must match the list.
+pub fn host_allowed(config: Config, host: str) -> bool {
+    config.allow_hosts.is_empty() || host_in_list(bare_host(host), config.allow_hosts)
+}
+
 /// Apply on every hop, before DNS, cache lookup, proxy or socket dial.
 /// Keep ports and protocols distinct (including WebSocket handshakes).
 pub fn origin_allowed(config:Config,url:std.url.Url) -> bool {
