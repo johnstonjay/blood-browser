@@ -242,6 +242,7 @@ It's early, and it's moving fast. Not there yet:
 
 This fork's review notes: [walkthrough](docs/WALKTHROUGH.md) · [security setup](docs/SECURITY-SETUP.md) · [how to run tests](docs/TESTING.md) · [troubleshooting](docs/TROUBLESHOOTING.md) · [change record](docs/CHANGES.md) · [ADRs](docs/adr/0001-blood-0-0-28-toolchain.md).
 OCSP stapling and SPKI pins: [ADR 0002](docs/adr/0002-ocsp-stapling-and-spki-pins.md).
+Ephemeral cookies: [ADR 0003](docs/adr/0003-ephemeral-cookies-and-profile.md).
 
 ## Build from source
 

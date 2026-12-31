@@ -134,6 +134,7 @@ priv fn page_spec_with_intro(move intro: str) -> cli.Spec {
     option(mut s, "actions", "", "Ordered actions as a JSON array, or @FILE (@- for stdin)")
     option(mut s, "outputs", "", "render: comma-separated screenshot,markdown,html,text,data (data is what --script gives)")
     option(mut s, "cookie-jar", "", "Read and update a JSON cookie jar (one URL)")
+    flag(mut s, "ephemeral", "Keep cookies in memory and do not read or write a cookie jar")
     option(mut s, "clock-ms", "", "The date pages see, in Unix milliseconds, for repeatable runs")
     option(mut s, "seed", "", "Text that fixes Math.random, for repeatable runs")
     option(mut s, "timezone", "", "Time zone for Date and Intl: UTC or numeric offsets always work; named IANA zones need host zoneinfo")
@@ -357,6 +358,7 @@ priv fn parse_batch(what: What, args: Vec<str>) -> Batch needs { std.sys.Fs, std
     let m = cli.matches(page_spec(), args.slice(1, args.len()))?
     let b = batch(what, m)?
     let jar = value(m, "cookie-jar", "")
+    if has(m, "ephemeral") && has(m, "cookie-jar") { fail bad("choose --ephemeral or --cookie-jar") }
     if has(m, "cookie-jar") {
         if jar == "" || jar == "-" || jar == b.output.replace("{n}", "1") || b.urls.len() != 1 { fail bad("use a separate cookie jar path with one URL") }
         b.job.session_jar = .Some([])

@@ -36,6 +36,17 @@ SHA-256 after this change:
 `pkg/tls12/tools/ocsp_staple.py`: 8 as expected, 0 not. TLS matrix: 177 as
 expected. Smoke `--js`: 54 passed. `blood test pkg/tls12`: 34 passed. `blood test --all-reaching`: 3324 passed.
 
+## Ephemeral cookies and profile
+
+**Why.** Cookie jars and profiles are plaintext JSON.
+
+**What.** `--ephemeral` keeps session cookies in memory and writes neither a
+jar nor a profile. See [ADR 0003](adr/0003-ephemeral-cookies-and-profile.md).
+
+**Verified.** `blood test pkg/app/cli_tests.blood pkg/app/cdp_tests.blood`:
+35 passed. Smoke `--js`: 54 passed. `--ephemeral --cookie-jar` exits 2.
+Browser SHA-256 `063d3058cb6e907cf8ed2b9f4bf4b88c5d7bb33b4262ca846913e1fe2bc4e946`.
+
 ## Hosted CI shards and browser cache
 
 **Why.** Some GitHub-hosted jobs lost the runner after about 47 minutes.

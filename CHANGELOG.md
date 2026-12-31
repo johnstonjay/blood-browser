@@ -19,6 +19,8 @@ All notable changes to Blood Browser are documented in this file.
 - TLS now requests and checks OCSP staples, honors must-staple, and can fail
   closed with `--require-ocsp`. `--pin-spki` pins a host to a certificate
   public key. Live OCSP and CRL fetches are still not done.
+- `--ephemeral` keeps cookies in memory, refuses `--cookie-jar`, and skips
+  loading or saving a profile.
 
 - Sped up case-insensitive attribute selector matching by comparing without
   allocating lower-case copies of the element and selector values.

@@ -180,6 +180,10 @@ test "network limits reach the job and refuse local files" {
         assert listed.job.allow_origins == ["https://example.test", "http://127.0.0.1:5000"]
         let pinned = batch(.Markdown, cli.matches(page_spec(), ["example.test", "--require-ocsp", "--pin-spki", "example.test=abc"])?)?
         assert pinned.job.require_ocsp && pinned.job.spki_pins == ["example.test=abc"]
+        let ephemeral: Option<Batch> = try parse_batch(.Text, ["text", "https://example.test", "--ephemeral", "--cookie-jar", "jar.json"])
+        assert ephemeral.is_none()
+        let memory = parse_batch(.Text, ["text", "https://example.test", "--ephemeral"])?
+        assert memory.jar == ""
         // Pages of a batch get their job over a pipe.
         let c = net_config(Job.decode(listed.job.encode())?)?
         assert c.allow_origins == listed.job.allow_origins && !c.allow_file
