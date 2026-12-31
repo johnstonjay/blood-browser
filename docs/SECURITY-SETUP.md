@@ -28,7 +28,10 @@ browser is safe as a Chromium replacement.
   the list is set.
 - MCP accepts the same `--allow-hosts`, `--require-ocsp`, `--pin-spki`, and
   `--ephemeral` flags. `--secret-fd NAME=https://origin,FD` reads a stdio
-  MCP secret once from an inherited descriptor and closes it. Add `--mcp-guard` to refuse search, form changes,
+  MCP secret once from an inherited descriptor and closes it.
+  `--cookie-jar-fd IN_FD,OUT_FD` reads and writes a stdio MCP cookie jar on
+  inherited descriptors and never writes that jar to a path. It is refused
+  with `--ephemeral`. Add `--mcp-guard` to refuse search, form changes,
   script evaluation, and the cookies tool. The guard needs `--allow-hosts`.
   Screenshot, HTML, and Markdown can still return page data. Keep that
   output in the sandbox session folder and wipe the folder when the session

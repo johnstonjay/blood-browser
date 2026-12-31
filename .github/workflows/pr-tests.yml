@@ -158,6 +158,7 @@ jobs:
           python3 tests/secret_fd.py "$HOME/.local/bin/blood-browser"
           python3 tests/ocsp_hosts.py "$HOME/.local/bin/blood-browser"
           python3 tests/mcp_pin.py "$HOME/.local/bin/blood-browser"
+          python3 tests/cookie_jar_fd.py "$HOME/.local/bin/blood-browser"
 
       - name: Browser smoke, native WebDriver, and Docker integration
         shell: bash

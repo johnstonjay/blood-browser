@@ -1,0 +1,91 @@
+/// Cookie jars passed on inherited descriptors. The jar is never written to a path.
+namespace app
+
+priv const JAR_MAX: u64 = 1048576
+
+priv fn cookie_host(domain: str) -> str {
+    if domain.starts_with(".") { base.own(domain[1..]) } else { base.own(domain) }
+}
+
+priv fn cookie_keep(c: net.Cookie, hosts: [str], now: i64) -> bool {
+    if c.expires is .Some(at) && at <= now { return false }
+    let list: Vec<str> = []
+    for host in hosts { list.push(base.own(host)) }
+    list.is_empty() || net.host_allowed(net.Config { allow_hosts: move list }, cookie_host(c.domain))
+}
+
+priv fn jar_filter(raw: [u8], hosts: [str], now: i64) -> Option<str> {
+    let all = std.json.decode_bytes<Vec<net.Cookie>>(raw) ?? return .None
+    let kept: Vec<net.Cookie> = []
+    for c in all {
+        if cookie_keep(c, hosts, now) { kept.push(c.clone()) }
+    }
+    .Some(cookies_json(kept))
+}
+
+priv fn jar_read(raw: i32) -> Option<std.bytes.Bytes> needs { Sys } {
+    if Sys.fcntl(raw, 2, 1) < 0 { let _ = Sys.close(raw); return .None }
+    let _ = Sys.lseek(raw, 0, 0)
+    let bytes = std.bytes.Bytes.new()
+    let buf: [u8; 512] = [0; 512]
+    loop {
+        let n = try { Sys.read(raw, mut buf)? } catch { std.os.Errno { code } => {
+            if code == std.os.EINTR { continue }
+            let _ = Sys.close(raw)
+            return .None
+        } }
+        if n <= 0 { break }
+        if bytes.len() + n.to_u64() > JAR_MAX { let _ = Sys.close(raw); return .None }
+        bytes.push_bytes(buf[..n.to_u64()])
+    }
+    let _ = Sys.close(raw)
+    .Some(bytes)
+}
+
+priv fn jar_write(raw: i32, text: str) needs { Sys } {
+    let _ = Sys.fcntl(raw, 2, 1)
+    let bytes = std.bytes.of_str(text)
+    let at: u64 = 0
+    while at < bytes.len() {
+        let n = try { Sys.write(raw, bytes[at..])? } catch { std.os.Errno { code } => {
+            if code == std.os.EINTR { continue }
+            break
+        } }
+        if n <= 0 { break }
+        at += n.to_u64()
+    }
+    let _ = Sys.close(raw)
+}
+
+/// Load the jar from the input descriptor, then close it. A bad jar starts empty.
+priv fn cookie_jar_load(mut f: Front) needs { Sys, std.sys.Clock, std.sys.Stdio } {
+    if f.cfg.jar_in < 0 { return }
+    let hosts = f.cfg.page.allow_hosts.clone()
+    let now = (std.sys.Clock.wall().ns / 1_000_000_000)
+    let loaded = jar_read(f.cfg.jar_in)
+    f.cfg.jar_in = -1
+    if loaded is .Some(bytes) {
+        if jar_filter(bytes.view_of(), hosts, now) is .Some(seed) { f.cfg.jar_seed = seed; return }
+    }
+    std.sys.Stdio.eprintln("cookie jar could not be read")
+    f.cfg.jar_seed = "[]"
+}
+
+/// Write the current jar to the output descriptor and close it. A pin mismatch writes an empty jar.
+priv fn cookie_jar_save(f: Front) needs { Sys, std.sys.Clock } {
+    if f.cfg.jar_out < 0 { return }
+    if f.pin_failed { jar_write(f.cfg.jar_out, "[]"); return }
+    let now = (std.sys.Clock.wall().ns / 1_000_000_000)
+    let hosts = f.cfg.page.allow_hosts.clone()
+    let kept: Vec<net.Cookie> = []
+    for ctx in f.contexts {
+        for c in jar_of_text(ctx.cookies) {
+            if cookie_keep(c, hosts, now) { kept.push(c.clone()) }
+        }
+    }
+    jar_write(f.cfg.jar_out, std.json.encode<Vec<net.Cookie>>(kept))
+}
+
+priv fn jar_of_text(text: str) -> Vec<net.Cookie> {
+    cookies_of(std.json.Value.parse(text) ?? .Null)
+}
