@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run a command with a time limit. If it hangs or fails, print the tail and try once more.
-# Write the command output to a file. A pipe stays open when a detached child keeps
-# stdout, and the job then runs until GitHub cancels it.
+# The command runs in its own session so the limit can kill the whole group.
+# Output goes to a file, and a second deadline stops the wrapper if timeout itself does not return.
 set -euo pipefail
 seconds=$1
 shift
@@ -12,13 +12,25 @@ while (( attempt <= 2 )); do
   echo "attempt $attempt of 2, limit ${seconds}s: $*"
   : > "$log"
   set +e
-  timeout --signal=TERM --kill-after=30 "$seconds" "$@" >"$log" 2>&1 &
+  setsid timeout --signal=TERM --kill-after=15 "$seconds" "$@" >"$log" 2>&1 &
   pid=$!
-  tail -n +1 -f --pid="$pid" "$log" &
+  tail -n +1 -f "$log" &
   tailpid=$!
+  deadline=$((SECONDS + seconds + 20))
+  while kill -0 "$pid" 2>/dev/null; do
+    if (( SECONDS >= deadline )); then
+      echo "timeout process $pid did not exit; killing its session"
+      kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
+      sleep 2
+      kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true
+      break
+    fi
+    sleep 1
+  done
   wait "$pid"
   status=$?
-  wait "$tailpid" || true
+  kill "$tailpid" 2>/dev/null || true
+  wait "$tailpid" 2>/dev/null || true
   set -e
   if (( status == 0 )); then
     rm -f "$log"
