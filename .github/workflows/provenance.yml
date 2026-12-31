@@ -10,14 +10,22 @@ permissions:
 jobs:
   provenance:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Restore the browser build
+        id: browser-cache
+        uses: actions/cache@v4
+        with:
+          path: dist
+          key: blood-browser-${{ runner.os }}-${{ hashFiles('package.lock', 'workspace.blood') }}-${{ github.sha }}
       - name: Provision compiler memory
+        if: steps.browser-cache.outputs.cache-hit != 'true'
         run: packaging/ci/provision-compiler-memory.sh
       - name: Install compiler dependencies and Blood
+        if: steps.browser-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           packaging/ci/install-runner-deps.sh clang lld fonts-liberation
@@ -25,15 +33,14 @@ jobs:
       - name: Build and record provenance
         run: |
           set -euo pipefail
-          export PATH="$HOME/.blood/bin:$PATH"
-          ./install.sh build --prefix "$PWD/out"
-          blood --version
+          packaging/ci/portable-browser-build.sh
+          test -f dist/toolchain.txt
           git rev-parse HEAD
-          sha256sum ./out/bin/blood-browser
+          sha256sum ./dist/blood-browser
           {
             echo "commit=$(git rev-parse HEAD)"
-            echo "toolchain=$(blood --version)"
-            echo "sha256=$(sha256sum ./out/bin/blood-browser | awk '{print $1}')"
+            echo "toolchain=$(cat dist/toolchain.txt)"
+            echo "sha256=$(sha256sum ./dist/blood-browser | awk '{print $1}')"
           } | tee provenance.txt
       - uses: actions/upload-artifact@v4
         with:

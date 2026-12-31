@@ -21,3 +21,6 @@ mkdir -p "$root/dist"
 cp "$HOME/.local/bin/blood-browser" "$out"
 chmod +x "$out"
 "$out" version
+if command -v blood >/dev/null; then
+  blood --version > "$root/dist/toolchain.txt"
+fi

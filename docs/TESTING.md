@@ -43,10 +43,11 @@ git rev-parse HEAD
 sha256sum ./out/bin/blood-browser
 ```
 
-The provenance workflow runs the same build on `ubuntu-24.04` and uploads
-those three values. A matching SHA-256 means this checkout rebuilt to the
-same bytes on that runner. It is not a claim that every machine produces
-the same binary.
+The provenance workflow restores the cached portable browser when the pull
+request build already stored it, and otherwise builds that same binary. It
+uploads the commit, toolchain, and SHA-256. A matching SHA-256 means this
+checkout produced the same bytes on that runner. It is not a claim that
+every machine produces the same binary.
 
 `tests/net/local.py` needs the Python packages `cryptography`, `h2`, `brotli`
 and `zstandard`.
