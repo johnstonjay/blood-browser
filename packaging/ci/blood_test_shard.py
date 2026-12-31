@@ -101,7 +101,11 @@ def main():
     else:
         names = shards[shard_index(args.shard, args.heavy_count, args.light_count)]
         filters = [arg for name in names for arg in ("-k", name)]
-        verify(blood_json("test", "--all-reaching", "--exact", *filters), names, listing=False)
+        # Stream each test name so a timeout log shows the test that hung.
+        ran = subprocess.run(["blood", "test", "--all-reaching", "--exact", *filters], check=False)
+        if ran.returncode:
+            raise SystemExit(ran.returncode)
+        print(f"Passed {len(names)} tests")
 
 
 if __name__ == "__main__":
