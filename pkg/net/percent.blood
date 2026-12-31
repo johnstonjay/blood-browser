@@ -1,0 +1,27 @@
+/// Percent-decoding shared by the engine and the I/O thread. Lives in `net` so a page
+/// can decode a legacy form body without depending on `netio`.
+namespace net
+
+/// Decode `%HH` sequences. Incomplete or non-hex escapes stay as written.
+pub fn percent_bytes(s: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity_u8(s.len())
+    let i: u64 = 0
+    while i < s.len() {
+        if s[i] == '%' && i + 2 < s.len() {
+            let hi = hex_digit(s[i + 1])
+            let lo = hex_digit(s[i + 2])
+            if hi < 16 && lo < 16 {
+                out.push_byte(hi * 16 + lo)
+                i += 3
+                continue
+            }
+        }
+        out.push_byte(s[i])
+        i += 1
+    }
+    out
+}
+
+priv fn hex_digit(c: u8) -> u8 {
+    if c >= '0' && c <= '9' { c - '0' } else if c >= 'a' && c <= 'f' { c - 'a' + 10 } else if c >= 'A' && c <= 'F' { c - 'A' + 10 } else { 255 }
+}

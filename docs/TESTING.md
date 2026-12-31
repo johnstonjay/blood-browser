@@ -1,0 +1,38 @@
+# How to run tests
+
+All commands run from the repository root.
+
+## Toolchain and build
+
+```sh
+./install.sh doctor
+./install.sh build --prefix "$PWD/out"
+./out/bin/blood-browser --version
+sha256sum ./out/bin/blood-browser
+```
+
+`doctor` must find Clang 16 or later, and the build needs about 20 GB of
+memory and swap together. The pinned compiler is Blood 0.0.28.
+
+## Suites used for the toolchain change
+
+```sh
+export PATH="$HOME/.blood/bin:$PATH"
+blood check
+blood test --all-reaching --slowest 30
+blood test pkg/tls12 pkg/netio pkg/net
+node tests/smoke/smoke.mjs ./out/bin/blood-browser --js
+node packaging/font-smoke.mjs ./out/bin/blood-browser
+sh tests/buildtime/installer.sh
+blood build tls12.probe.main -o /tmp/bb-tls12-probe
+python3 pkg/tls12/tools/matrix.py /tmp/bb-tls12-probe
+blood build netprobe.main -o /tmp/net-release
+timeout 200 python3 tests/net/local.py /tmp/net-release --bench 10000
+```
+
+`tests/net/local.py` needs the Python packages `cryptography`, `h2`, `brotli`
+and `zstandard`.
+
+Playwright, Puppeteer, Selenium, test262 and web-platform-tests are described
+in [CONFORMANCE.md](CONFORMANCE.md). They are not required to review the
+toolchain pin.
