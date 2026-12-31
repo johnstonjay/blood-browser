@@ -74,7 +74,9 @@ jobs:
           packaging/ci/install-runner-deps.sh clang lld fonts-liberation binutils
           ./install.sh toolchain
       - name: Build browser
-        run: packaging/ci/retry-timeout.sh 900 packaging/ci/portable-browser-build.sh
+        # Stop before the 40-minute job limit so a hung build still uploads its log.
+        timeout-minutes: 36
+        run: timeout --signal=TERM --kill-after=20 2100 packaging/ci/retry-timeout.sh 900 packaging/ci/portable-browser-build.sh
       - uses: actions/upload-artifact@v4
         with:
           name: blood-browser-linux
@@ -200,8 +202,8 @@ jobs:
           packaging/ci/install-runner-deps.sh clang lld fonts-liberation
           ./install.sh toolchain
       - name: Run validation
-        # Fail the step before the job limit so a hung shard still uploads its log.
-        timeout-minutes: ${{ startsWith(matrix.lane, 'heavy-') && 22 || 55 }}
+        # A literal limit. The job limit then cancels the job only after this step has failed.
+        timeout-minutes: 22
         shell: bash
         env:
           LANE: ${{ matrix.lane }}
@@ -226,7 +228,7 @@ jobs:
               python3 -B packaging/ci/test/blood_test_shard_test.py
               unit --inventory
               ;;
-            heavy-*) BLOOD_QUERY_V2_COLD=1 packaging/ci/retry-timeout.sh 600 python3 packaging/ci/blood_test_shard.py --heavy-count "$HEAVY_SHARDS" --light-count "$light_shards" --shard "$LANE" ;;
+            heavy-*) BLOOD_QUERY_V2_COLD=1 timeout --signal=TERM --kill-after=20 1260 packaging/ci/retry-timeout.sh 600 python3 packaging/ci/blood_test_shard.py --heavy-count "$HEAVY_SHARDS" --light-count "$light_shards" --shard "$LANE" ;;
             light-*) unit --shard "$LANE" ;;
             *) echo "Unknown validation lane: $LANE" >&2; exit 1 ;;
           esac
