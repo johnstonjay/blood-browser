@@ -48,9 +48,9 @@ workflow splits that pool into 10 shards. Each heavy shard has a 30-minute
 job limit, enough for setup, a 600-second attempt, and one retry. Each test
 has a 120-second limit, and the shard prints each test name before it runs.
 The browser build is killed after 900 seconds and retried once. The timeout
-wrapper writes command output to a file and kills the command's session.
-A heavy validation step stops after 22 minutes, before the 30-minute job
-limit, so a hung shard still uploads its log. Light shards stay at 2.
+wrapper writes command output to a file and stops its log follower even if
+that follower does not exit. A validation step stops after 22 minutes, before
+the job limit, so a hung shard still uploads its log. Light shards stay at 2.
 
 One job builds the portable browser and stores `dist/blood-browser` in the
 Actions cache. The key is the runner OS, `package.lock`, `workspace.blood`,
