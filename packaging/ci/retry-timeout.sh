@@ -50,7 +50,7 @@ cleanup() {
 }
 
 trap cleanup EXIT
-trap 'cleanup; exit 143' TERM INT
+trap 'cleanup; exit 143' TERM INT HUP
 
 stop_follow() {
   touch "$log.done"
