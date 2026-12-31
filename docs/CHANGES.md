@@ -84,6 +84,13 @@ See [ADR 0008](adr/0008-secret-fd.md).
 **What.** `--require-ocsp-hosts` requires a staple only for exact listed
 hosts. See [ADR 0009](adr/0009-require-ocsp-hosts.md).
 
+## Cookie jar descriptors
+
+**Why.** A portal login has to survive a restart without a jar file.
+
+**What.** `--cookie-jar-fd IN_FD,OUT_FD` reads and writes the jar on
+descriptors. See [ADR 0011](adr/0011-cookie-jar-fd.md).
+
 ## MCP pin mismatch
 
 **Why.** MCP reported a pin mismatch as a generic certificate error.

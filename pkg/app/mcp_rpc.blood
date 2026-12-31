@@ -234,6 +234,7 @@ priv fn mcp_done(mut f: Front,n:u64,result:ToolResult) needs { std.sys.Host, Sys
     f.browsers[n].browser.active = ""
     f.browsers[n].last = std.perf.now_ns()
     if f.peers[s.peer].fd < 0 || f.peers[s.peer].tag != s.generation { return }
+    if result.failed && result.text.contains("pin mismatch") { f.pin_failed = true }
     let safe = tool_output(s.browser,result)
     let text = safe.text.clone()
     let prefix = if s.modern && !f.cfg.pipe { "browser=${s.key}\n" } else { "" }

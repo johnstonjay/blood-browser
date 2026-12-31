@@ -119,6 +119,10 @@ priv struct CdpConfig {
     first_url: str = "about:blank"
     user_data_dir: str = ""
     ephemeral: bool = false
+    /// stdio MCP cookie jar descriptors. -1 means the flag was not given.
+    jar_in: i32 = -1
+    jar_out: i32 = -1
+    jar_seed: str = "[]"
     /// The address to listen on. Any but loopback needs `token`.
     host: str = "127.0.0.1"
     /// Clients prove themselves with it, as `Authorization: Bearer` or `?token=`. "" lets any local
@@ -207,6 +211,7 @@ priv struct Front {
     sessions: Vec<Sess> = []
     by_sid: Map<str, u32>
     contexts: Vec<Context> = []
+    pin_failed: bool = false
     workers: Vec<WorkerRec> = []
     targets: Vec<Target> = []
     /// Places of ended sessions and targets, reused oldest first and only once there are many: a page's
@@ -873,7 +878,7 @@ priv fn front_loop(mut f: Front, profile:str, listeners: Vec<std.os.Fd>, signals
 }
 
 /// Serve DevTools until told to stop.
-priv fn serve_profile(move cfg: CdpConfig, profile:str) -> u8 needs { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sys } fails { std.sys.IoError } {
+priv fn serve_profile(move cfg: CdpConfig, profile:str) -> u8 needs { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sys, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
     // Launchers may close the stderr pipe as soon as they read the DevTools
     // URL. The next write (often the BiDi URL) must not kill the browser.
     let sigpipe = std.sys.ignore_sigpipe_scoped() catch {
@@ -919,7 +924,8 @@ priv fn serve_profile(move cfg: CdpConfig, profile:str) -> u8 needs { std.sys.Ho
     }
     // Session 0 is nobody, so 0 can mean "none".
     f.sessions.push(Sess { live: false, sid: "", kind: .Browser, peer: std.u64.MAX })
-    f.contexts.push(Context { id: hex_id(), storage: Map.new(), names: Map.new() })
+    cookie_jar_load(mut f)
+    f.contexts.push(Context { id: hex_id(), storage: Map.new(), names: Map.new(), cookies: f.cfg.jar_seed.clone() })
     profile_load(mut f.contexts[0],profile)
     if listens {
         let listen_fd = listeners[0].borrow().raw_fd()
@@ -972,6 +978,7 @@ priv fn serve_profile(move cfg: CdpConfig, profile:str) -> u8 needs { std.sys.Ho
         }
     }
     let end = try front_loop(mut f, profile, listeners, signals)
+    cookie_jar_save(f)
     profile_save(f,profile)
     if end is .Err(e) { fail e }
     0

@@ -16,7 +16,7 @@ blood-browser serve --mcp [--host IP] [--port N] [--max-clients N] [--tools LIST
 Both: --allow-origin URL (repeat to restrict browser network origins);
   --allow-private-networks for trusted private sites; --search-url HTTPS_PREFIX;
   --window-size WIDTHxHEIGHT (800x600, alias: --viewport); --download-dir DIR to enable saving downloads.
-  --allow-hosts LIST; --require-ocsp; --require-ocsp-hosts LIST; --pin-spki host=BASE64; --ephemeral; --mcp-guard.
+  --allow-hosts LIST; --require-ocsp; --require-ocsp-hosts LIST; --pin-spki host=BASE64; --ephemeral; --mcp-guard; --cookie-jar-fd IN_FD,OUT_FD.
 Without --tools all tools are available. Local files and private networks are off by default.
 --mcp-guard needs --allow-hosts. It refuses search, form-changing tools, the cookies tool, and navigation off that list.
 Screenshot, HTML and Markdown can still return page data. Keep that output in the sandbox session folder and wipe the folder when the session ends.
@@ -33,6 +33,8 @@ priv fn tool_config(args:Vec<str>) -> CdpConfig needs { std.sys.Host, Sys } fail
     let opts = ToolPolicy { enabled:true }
     let private_networks = false
     let guard = false
+    let jar_in = -1
+    let jar_out = -1
     let origins:Vec<str> = []
     let params: Vec<str> = ["serve"]
     let i: u64 = 1
@@ -45,7 +47,7 @@ priv fn tool_config(args:Vec<str>) -> CdpConfig needs { std.sys.Host, Sys } fail
         if a == "--require-ocsp" || a == "--ephemeral" { params.push(a.clone()); continue }
         let eq = a.find("=") ?? a.len()
         let k = base.own(a[..eq])
-        if !(k is "--port" | "--host" | "--token" | "--max-clients" | "--tools" | "--secret" | "--secret-service" | "--secret-fd" | "--allow-origin" | "--allow-hosts" | "--require-ocsp-hosts" | "--pin-spki" | "--ca-file" | "--host-resolver-rules" | "--download-dir" | "--search-url" | "--window-size" | "--viewport") { fail bad("unknown mcp flag; see mcp --help") }
+        if !(k is "--port" | "--host" | "--token" | "--max-clients" | "--tools" | "--secret" | "--secret-service" | "--secret-fd" | "--cookie-jar-fd" | "--allow-origin" | "--allow-hosts" | "--require-ocsp-hosts" | "--pin-spki" | "--ca-file" | "--host-resolver-rules" | "--download-dir" | "--search-url" | "--window-size" | "--viewport") { fail bad("unknown mcp flag; see mcp --help") }
         let v = ""
         if eq < a.len() { v = base.own(a[eq+1..]) }
         else if i < args.len() { v = args[i].clone(); i += 1 }
@@ -63,6 +65,15 @@ priv fn tool_config(args:Vec<str>) -> CdpConfig needs { std.sys.Host, Sys } fail
                 let site = exact_origin(v)?
                 if origins.len() >= 128 { fail bad("At most 128 allowed origins") }
                 origins.push(site)
+            }
+            "--cookie-jar-fd" => {
+                if !pipe { fail bad("--cookie-jar-fd is for stdio MCP") }
+                let comma = v.find(",") ?? fail bad("use --cookie-jar-fd IN_FD,OUT_FD")
+                let incoming = v[..comma].parse_i64() ?? fail bad("use --cookie-jar-fd IN_FD,OUT_FD")
+                let outgoing = v[comma + 1..].parse_i64() ?? fail bad("use --cookie-jar-fd IN_FD,OUT_FD")
+                if incoming < 3 || outgoing < 3 || incoming > 1024 || outgoing > 1024 || incoming == outgoing { fail bad("cookie jar descriptors must be distinct and not standard input, output, or error") }
+                jar_in = incoming.to_i32()
+                jar_out = outgoing.to_i32()
             }
             "--secret" | "--secret-service" | "--secret-fd" => {
                 if !pipe { fail bad("secrets require local standard I/O") }
@@ -125,8 +136,12 @@ priv fn tool_config(args:Vec<str>) -> CdpConfig needs { std.sys.Host, Sys } fail
     cfg.page.private_networks = private_networks
     cfg.page.allow_origins = move origins
     cfg.tool_policy.guard = guard
+    cfg.jar_in = jar_in
+    cfg.jar_out = jar_out
     if guard && cfg.page.allow_hosts.is_empty() { fail bad("--mcp-guard needs --allow-hosts") }
     if cfg.page.require_ocsp && !cfg.page.require_ocsp_hosts.is_empty() { fail bad("use --require-ocsp or --require-ocsp-hosts, not both") }
+    if cfg.jar_in >= 0 && cfg.ephemeral { fail bad("choose --ephemeral or --cookie-jar-fd") }
+    if cfg.jar_in >= 0 && !pipe { fail bad("--cookie-jar-fd is for stdio MCP") }
     if pipe { secret_service_startup(mut cfg.tool_policy) }
     cfg
 }
