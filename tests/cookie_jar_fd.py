@@ -5,6 +5,7 @@ python3 tests/cookie_jar_fd.py /path/to/blood-browser
 import json
 import os
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -52,8 +53,8 @@ class Server:
         self.thread.start()
 
     def run(self):
-        import ssl
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         ctx.load_cert_chain(os.path.join(ROOT, "leaf.pem"), os.path.join(ROOT, "leaf.key"))
         while not self.stop:
             try:
