@@ -37,3 +37,17 @@ and `zstandard`.
 Playwright, Puppeteer, Selenium, test262 and web-platform-tests are described
 in [CONFORMANCE.md](CONFORMANCE.md). They are not required to review the
 toolchain pin.
+
+## Pull request CI
+
+Pull request jobs run on `ubuntu-24.04`. This fork has no Jog runners.
+
+Successful heavy unit-test shards finished in about 3.5 to 7 minutes. The
+workflow splits that pool into 10 shards so each lane stays well under 25
+minutes. Light shards stay at 2.
+
+One job builds the portable browser and stores `dist/blood-browser` in the
+Actions cache. The key is the runner OS, `package.lock`, `workspace.blood`,
+and the commit. Integration downloads that artifact and does not rebuild.
+A later workflow can restore the same cache key. The commit is part of the
+key so a source change cannot reuse an older binary.

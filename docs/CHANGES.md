@@ -46,3 +46,11 @@ jar nor a profile. See [ADR 0003](adr/0003-ephemeral-cookies-and-profile.md).
 **Verified.** `blood test pkg/app/cli_tests.blood pkg/app/cdp_tests.blood`:
 35 passed. Smoke `--js`: 54 passed. `--ephemeral --cookie-jar` exits 2.
 Browser SHA-256 `063d3058cb6e907cf8ed2b9f4bf4b88c5d7bb33b4262ca846913e1fe2bc4e946`.
+
+## Hosted CI shards and browser cache
+
+**Why.** Some GitHub-hosted jobs lost the runner after about 47 minutes.
+
+**What.** Heavy unit tests use 10 shards. One job builds the portable browser
+and caches it by `package.lock`, `workspace.blood`, and the commit.
+Integration reuses that binary.
