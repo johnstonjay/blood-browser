@@ -46,8 +46,9 @@ Successful heavy unit-test shards finished in about 3.5 to 7 minutes. The
 workflow splits that pool into 10 shards. Each heavy shard has a 30-minute
 job limit, enough for setup, a 600-second attempt, and one retry. Each test
 has a 120-second limit, and the shard prints each test name before it runs.
-The browser build is killed after 900 seconds and retried once. Light shards
-stay at 2.
+The browser build is killed after 900 seconds and retried once. The timeout
+wrapper writes command output to a file, so a detached child cannot keep the
+job open until GitHub cancels it. Light shards stay at 2.
 
 One job builds the portable browser and stores `dist/blood-browser` in the
 Actions cache. The key is the runner OS, `package.lock`, `workspace.blood`,
