@@ -153,7 +153,8 @@ jobs:
           && (startsWith(matrix.lane, 'heavy-') && 'jog-max-16vcpu' || 'jog-max-8vcpu')
           || 'ubuntu-24.04' }}
     name: ${{ matrix.lane == 'check' && 'Workspace check' || matrix.lane == 'inventory' && 'Unit test inventory' || format('Unit tests ({0})', matrix.lane) }}
-    timeout-minutes: 20
+    # Hosted runners are slower than the Jog pool this timeout was written for.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
