@@ -101,8 +101,12 @@ def main():
     else:
         names = shards[shard_index(args.shard, args.heavy_count, args.light_count)]
         filters = [arg for name in names for arg in ("-k", name)]
-        # Stream each test name so a timeout log shows the test that hung.
-        ran = subprocess.run(["blood", "test", "--all-reaching", "--exact", *filters], check=False)
+        # tty format prints each test name before it runs, even when stdout is a pipe.
+        # A 120s limit is far above the slowest passing test and names a hung test.
+        ran = subprocess.run(
+            ["blood", "test", "--all-reaching", "--exact", "--format=tty", "--timeout", "120", *filters],
+            check=False,
+        )
         if ran.returncode:
             raise SystemExit(ran.returncode)
         print(f"Passed {len(names)} tests")
