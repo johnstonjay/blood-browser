@@ -6,10 +6,9 @@ on:
     types: [opened, synchronize, reopened]
   merge_group:
 
-# Only cancel duplicate runs of the same tested ref and merge SHA. An old
-# revision rerun must not cancel the required check for the current revision.
+# One run per pull request. A new revision cancels the superseded run.
 concurrency:
-  group: pr-tests-${{ github.ref }}-${{ github.sha }}
+  group: pr-tests-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 # Fork PRs run with GitHub's read-only token. Do not add secrets or
@@ -74,7 +73,9 @@ jobs:
           packaging/ci/install-runner-deps.sh clang lld fonts-liberation binutils
           ./install.sh toolchain
       - name: Build browser
-        run: packaging/ci/retry-timeout.sh 900 packaging/ci/portable-browser-build.sh
+        # Stop before the 40-minute job limit so a hung build still uploads its log.
+        timeout-minutes: 36
+        run: packaging/ci/deadline.sh 2100 packaging/ci/retry-timeout.sh 900 packaging/ci/portable-browser-build.sh
       - uses: actions/upload-artifact@v4
         with:
           name: blood-browser-linux
@@ -196,6 +197,9 @@ jobs:
     timeout-minutes: ${{ startsWith(matrix.lane, 'heavy-') && 30 || 60 }}
     strategy:
       fail-fast: false
+      # The stack opens many pull requests at once. Two validation jobs per
+      # pull request keeps those runs from filling the concurrent-job limit.
+      max-parallel: 2
       matrix:
         # Keep each pool numbered consecutively from 1.
         # Successful heavy shards finished in about 3.5 to 7 minutes. Ten shards
@@ -215,6 +219,8 @@ jobs:
           packaging/ci/install-runner-deps.sh clang lld fonts-liberation
           ./install.sh toolchain
       - name: Run validation
+        # A literal limit. The job limit then cancels the job only after this step has failed.
+        timeout-minutes: 22
         shell: bash
         env:
           LANE: ${{ matrix.lane }}
@@ -239,7 +245,7 @@ jobs:
               python3 -B packaging/ci/test/blood_test_shard_test.py
               unit --inventory
               ;;
-            heavy-*) BLOOD_QUERY_V2_COLD=1 packaging/ci/retry-timeout.sh 600 python3 packaging/ci/blood_test_shard.py --heavy-count "$HEAVY_SHARDS" --light-count "$light_shards" --shard "$LANE" ;;
+            heavy-*) BLOOD_QUERY_V2_COLD=1 python3 -u packaging/ci/blood_test_shard.py --heavy-count "$HEAVY_SHARDS" --light-count "$light_shards" --shard "$LANE" ;;
             light-*) unit --shard "$LANE" ;;
             *) echo "Unknown validation lane: $LANE" >&2; exit 1 ;;
           esac
