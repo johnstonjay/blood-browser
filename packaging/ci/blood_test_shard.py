@@ -101,15 +101,19 @@ def main():
     else:
         names = shards[shard_index(args.shard, args.heavy_count, args.light_count)]
         filters = [arg for name in names for arg in ("-k", name)]
-        # tty format prints each test name before it runs, even when stdout is a pipe.
-        # A 120s limit is far above the slowest passing test and names a hung test.
+        # Blood buffers shard output until the process exits. Name the shard now
+        # so a later timeout log still says which lane was running.
+        print(f"shard {args.shard}: running {len(names)} tests", flush=True)
+        # The slowest passing test is about 10s. 120s fails a hung test body.
+        # Setup before the first test is outside that limit and is covered by
+        # the shard wrapper.
         ran = subprocess.run(
-            ["blood", "test", "--all-reaching", "--exact", "--format=tty", "--timeout", "120", *filters],
+            ["blood", "test", "--all-reaching", "--exact", "--format=tty", "--timeout", "120", "--slowest", "15", *filters],
             check=False,
         )
         if ran.returncode:
             raise SystemExit(ran.returncode)
-        print(f"Passed {len(names)} tests")
+        print(f"Passed {len(names)} tests", flush=True)
 
 
 if __name__ == "__main__":

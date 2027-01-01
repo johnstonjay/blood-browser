@@ -67,10 +67,27 @@ Editing the description does not start another run.
 Successful heavy unit-test shards finished in about 3.5 to 7 minutes. The
 workflow splits that pool into 10 shards. Each heavy shard has a 30-minute
 job limit, enough for setup, a 600-second attempt, and one retry. Each test
-has a 120-second limit, and the shard prints each test name before it runs.
-The browser build is killed after 900 seconds and retried once. The timeout
-wrapper writes command output to a file, so a detached child cannot keep the
-job open until GitHub cancels it. Light shards stay at 2.
+body has a 120-second limit. The slowest test in the full suite is about 10
+seconds, so that limit is for a hang, not for a slow pass. Blood holds shard
+output until the process exits, so the shard wrapper prints the lane name
+first and a heartbeat every 30 seconds. A timeout kills that process group
+and prints the tail. The browser build is killed after 900 seconds and
+retried once. Light shards stay at 2.
+
+On 1 Jan 2027, after `4052a08`, every shard passed locally: heavy shards in
+164 to 256 seconds, light shards in 79 to 90 seconds, 3325 tests. The
+slowest test was `web.ten thousand finished animations and adoptedStyleSheets
+stay within cached native modules` at 10102 ms. `app.a preload with nothing
+to run makes its named world only when it is to run at once` passed six
+times; its body was 4 ms, and each separate `blood test` invocation spent
+about 145 seconds in setup. No test body was an exact duplicate of another,
+so none were removed. Security, sandbox, credential-redaction, secret-field
+screenshot and evaluate gating, and TLS tests were left in place.
+
+Pull request unit jobs on `981e23b` and `8ea5c76` cancelled random heavy
+shards at the 30-minute limit. Those cancelled jobs kept no log. The same
+shards passed locally in under 5 minutes. The heartbeat is there so the next
+stall leaves a running time instead of an empty cancelled job.
 
 One job builds the portable browser and stores `dist/blood-browser` in the
 Actions cache. The key is the runner OS, `package.lock`, `workspace.blood`,
