@@ -4,7 +4,6 @@
 import argparse
 from collections import Counter
 import json
-import os
 import subprocess
 import sys
 
@@ -102,20 +101,15 @@ def main():
     else:
         names = shards[shard_index(args.shard, args.heavy_count, args.light_count)]
         filters = [arg for name in names for arg in ("-k", name)]
-        # Blood buffers shard output until the process exits. Name the shard now
-        # so a later timeout log still says which lane was running.
-        print(f"shard {args.shard}: running {len(names)} tests", flush=True)
-        # Blood prints each test name only when the invocation exits, so the
-        # wrapper cannot see the live test. Keep the shard list for the timeout probe.
-        with open(os.environ.get("BLOOD_SHARD_TESTS", "hang-shard-tests.txt"), "w", encoding="utf-8") as handle:
-            handle.write("\n".join(names) + "\n")
+        # tty format prints each test name before it runs, even when stdout is a pipe.
+        # A 120s limit is far above the slowest passing test and names a hung test.
         ran = subprocess.run(
-            ["blood", "test", "--all-reaching", "--exact", "--format=tty", "--timeout", "120", "--slowest", "15", *filters],
+            ["blood", "test", "--all-reaching", "--exact", "--format=tty", "--timeout", "120", *filters],
             check=False,
         )
         if ran.returncode:
             raise SystemExit(ran.returncode)
-        print(f"Passed {len(names)} tests", flush=True)
+        print(f"Passed {len(names)} tests")
 
 
 if __name__ == "__main__":

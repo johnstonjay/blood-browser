@@ -65,46 +65,32 @@ A pull request starts those jobs when it is opened, reopened, or synchronized.
 Editing the description does not start another run.
 
 Successful heavy unit-test shards finished in about 3.5 to 7 minutes. The
-workflow splits that pool into 10 shards. Each heavy shard has a 25-minute
-job limit. The wrapper stops a shard at 600 seconds. Each test body has a
-120-second limit. The slowest test in the full suite is about 10 seconds, so
-that limit is for a hang, not for a slow pass. Blood holds shard output until
-the process exits, even on a pseudo-terminal, so the wrapper prints the lane
-name first and a heartbeat every 30 seconds. The heartbeat says Blood has not
-printed a test name until that invocation exits. At the 600-second limit the
-wrapper dumps the live process group, thread wait channels, and the shard's
-test list, then kills the group. The dump is capped at 20 seconds, and a
-watchdog kills the group if the wrapper itself stops making progress. If the
-wrapper is still running 5 seconds later, the watchdog kills the wrapper so
-the job fails and keeps the log. A
-timeout is not retried. An ordinary
-failure is retried once. The dump is uploaded with `if: always()`. The job
-limit is 25 minutes, above the wrapper limit and under 30, so the wrapper
-fails first and GitHub keeps the log. A per-test probe is not used: a cold
-`blood test` can spend about three minutes before it prints a name, and a
-probe of the whole shard can run past the job limit. The browser build uses
-the same wrapper with a 600-second limit. Light shards stay at 2.
+workflow splits that pool into 10 shards. Each heavy shard has a 30-minute
+job limit, enough for setup, a 600-second attempt, and one retry. Each test
+has a 120-second limit. Blood prints a test name only when that invocation
+exits. The browser build is killed after 900 seconds and retried once. The
+timeout wrapper writes command output to a file, so a detached child cannot
+keep the job open until GitHub cancels it. Light shards stay at 2.
+
+Cancelled heavy shards and a browser build kept no log. The check-run
+annotation on those jobs was the job time limit, not a runner shutdown
+message. A provenance build on the same runner image reported that the
+hosted runner lost communication with the server. A successful unit job
+logged 15 GiB of RAM and 26 GiB of swap already enabled. The compiler peak
+is about 17 GB, so the job depends on that swap. CI sets `BLOOD_JOBS=2` for
+the browser build, the unit jobs, and provenance. Each of those jobs also
+appends `free -m` and the largest processes to `memory-log.txt` every 30
+seconds and uploads that file with `if: always()`.
 
 On 1 Jan 2027, after `4052a08`, every shard passed locally: heavy shards in
 164 to 256 seconds, light shards in 79 to 90 seconds, 3325 tests. The
 slowest test was `web.ten thousand finished animations and adoptedStyleSheets
 stay within cached native modules` at 10102 ms. `app.a preload with nothing
 to run makes its named world only when it is to run at once` passed six
-times; its body was 4 ms, and each separate `blood test` invocation spent
-about 145 seconds in setup. No test body was an exact duplicate of another,
-so none were removed. Security, sandbox, credential-redaction, secret-field
-screenshot and evaluate gating, and TLS tests were left in place.
-
-Pull request unit jobs on `981e23b` and `8ea5c76` cancelled random heavy
-shards at the 30-minute limit. Those cancelled jobs kept no log. The same
-shards passed locally in under 5 minutes. On `a011394`, heavy-2 was cancelled
-at the job limit while the other heavy shards passed in under 7 minutes.
-heavy-2 passed locally in 286 seconds; its slowest test was
-`app.a click waits for its target as long as the job may take` at 5535 ms.
-A later local pass of all ten heavy shards finished in 161 to 278 seconds.
-The cancelled job kept no log, so that run did not name a hanging test.
-Retrying a 600-second timeout and then probing each test could run past the
-job limit, which is why a timeout now dumps stacks and exits.
+times; its body was 4 ms. No test body was an exact duplicate of another, so
+none were removed. Security, sandbox, credential-redaction, secret-field
+screenshot and evaluate gating, and TLS tests were left in place. With
+`BLOOD_JOBS=2`, heavy-1 passed locally in 308 seconds.
 
 One job builds the portable browser and stores `dist/blood-browser` in the
 Actions cache. The key is the runner OS, `package.lock`, `workspace.blood`,
