@@ -71,11 +71,19 @@ dump_stacks() {
   } | tee -a "$dump"
 }
 
+alive() {
+  local pid=$1
+  local state
+  state=$(ps -o stat= -p "$pid" 2>/dev/null || true)
+  # kill -0 stays true for a zombie, and the loop would never see the exit.
+  [[ -n ${state// /} && $state != Z* ]]
+}
+
 reap() {
   local pid=$1
   local i
   for i in $(seq 1 10); do
-    if ! kill -0 "$pid" 2>/dev/null; then
+    if ! alive "$pid"; then
       wait "$pid" || return $?
       return 0
     fi
@@ -121,13 +129,19 @@ while (( attempt <= 2 )); do
   timed_out=0
   deadline=$((seconds + 15))
   # Kill even if the heartbeat loop is stuck in a dump or a log write.
+  # Do not write to stdout first: a blocked log pipe would skip the kill.
+  wrapper=$$
   (
     sleep "$((deadline + 5))"
-    echo "watchdog killing process group $pid"
     kill -KILL -- "-$pid" 2>/dev/null || true
+    sleep 5
+    # If the wrapper is still stuck, end it so the job fails and keeps the log.
+    if kill -0 "$wrapper" 2>/dev/null; then
+      kill -KILL "$wrapper" 2>/dev/null || true
+    fi
   ) &
   watchdog=$!
-  while kill -0 "$pid" 2>/dev/null; do
+  while alive "$pid"; do
     sleep 1
     elapsed=$(( $(date +%s) - start ))
     # Dump before timeout sends TERM. Blood exits on TERM, so a dump at the
@@ -149,13 +163,14 @@ while (( attempt <= 2 )); do
       timed_out=1
       break
     fi
-    if (( elapsed >= next )) && kill -0 "$pid" 2>/dev/null; then
+    if (( elapsed >= next )) && alive "$pid"; then
       echo "still running after ${elapsed}s: $(current_test)"
       next=$((next + 30))
     fi
   done
   reap "$pid"
   status=$?
+  pkill -KILL -P "$watchdog" 2>/dev/null || true
   kill -KILL "$watchdog" 2>/dev/null || true
   wait "$watchdog" 2>/dev/null || true
   kill -KILL "$tailpid" 2>/dev/null || true
