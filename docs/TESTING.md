@@ -65,19 +65,21 @@ A pull request starts those jobs when it is opened, reopened, or synchronized.
 Editing the description does not start another run.
 
 Successful heavy unit-test shards finished in about 3.5 to 7 minutes. The
-workflow splits that pool into 10 shards. Each heavy shard has a 30-minute
-job limit, enough for setup, a 600-second attempt, and one retry. Each test
-body has a 120-second limit. The slowest test in the full suite is about 10
-seconds, so that limit is for a hang, not for a slow pass. Blood holds shard
-output until the process exits, so the shard wrapper prints the lane name
-first and a heartbeat every 30 seconds. Blood prints a test name only when
-that invocation exits, so the heartbeat says so until a name is available.
-If the command is still running 15 seconds after its limit, the wrapper
-kills that process group, dumps thread wait channels, and probes the shard
-one test at a time to name a hang. The dump is uploaded with `if: always()`.
-The job limit is 25 minutes, above the wrapper limit and under 30, so the
-wrapper fails first and GitHub keeps the log. The browser build is killed after 900 seconds and
-retried once. Light shards stay at 2.
+workflow splits that pool into 10 shards. Each heavy shard has a 25-minute
+job limit. The wrapper stops a shard at 600 seconds. Each test body has a
+120-second limit. The slowest test in the full suite is about 10 seconds, so
+that limit is for a hang, not for a slow pass. Blood holds shard output until
+the process exits, even on a pseudo-terminal, so the wrapper prints the lane
+name first and a heartbeat every 30 seconds. The heartbeat says Blood has not
+printed a test name until that invocation exits. At the 600-second limit the
+wrapper dumps the live process group, thread wait channels, and the shard's
+test list, then kills the group. A timeout is not retried. An ordinary
+failure is retried once. The dump is uploaded with `if: always()`. The job
+limit is 25 minutes, above the wrapper limit and under 30, so the wrapper
+fails first and GitHub keeps the log. A per-test probe is not used: a cold
+`blood test` can spend about three minutes before it prints a name, and a
+probe of the whole shard can run past the job limit. The browser build uses
+the same wrapper with a 600-second limit. Light shards stay at 2.
 
 On 1 Jan 2027, after `4052a08`, every shard passed locally: heavy shards in
 164 to 256 seconds, light shards in 79 to 90 seconds, 3325 tests. The
@@ -91,8 +93,13 @@ screenshot and evaluate gating, and TLS tests were left in place.
 
 Pull request unit jobs on `981e23b` and `8ea5c76` cancelled random heavy
 shards at the 30-minute limit. Those cancelled jobs kept no log. The same
-shards passed locally in under 5 minutes. The heartbeat is there so the next
-stall leaves a running time instead of an empty cancelled job.
+shards passed locally in under 5 minutes. On `a011394`, heavy-2 was cancelled
+at the job limit while the other heavy shards passed in under 7 minutes.
+heavy-2 passed locally in 286 seconds; its slowest test was
+`app.a click waits for its target as long as the job may take` at 5535 ms.
+The cancelled job kept no log, so that run did not name a hanging test.
+Retrying a 600-second timeout and then probing each test could run past the
+job limit, which is why a timeout now dumps stacks and exits.
 
 One job builds the portable browser and stores `dist/blood-browser` in the
 Actions cache. The key is the runner OS, `package.lock`, `workspace.blood`,

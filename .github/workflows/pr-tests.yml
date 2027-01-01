@@ -199,15 +199,15 @@ jobs:
           && (startsWith(matrix.lane, 'heavy-') && 'jog-max-16vcpu' || 'jog-max-8vcpu')
           || 'ubuntu-24.04' }}
     name: ${{ matrix.lane == 'check' && 'Workspace check' || matrix.lane == 'inventory' && 'Unit test inventory' || format('Unit tests ({0})', matrix.lane) }}
-    # Wrapper limit is 600s, with one retry. The job limit stays under 30
-    # minutes so the wrapper fails first and GitHub keeps the log.
+    # Wrapper limit is 600s. A timeout is not retried. The job limit stays
+    # under 30 minutes so the wrapper fails first and GitHub keeps the log.
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         # Keep each pool numbered consecutively from 1.
         # Successful heavy shards finished in about 3.5 to 7 minutes. Ten shards
-        # keeps each lane near half of that, well under 25 minutes. A heartbeat
+        # keeps each lane well under the 600s wrapper limit. A heartbeat
         # in retry-timeout.sh covers the silent compile before Blood prints.
         lane: [check, inventory, heavy-1, heavy-2, heavy-3, heavy-4, heavy-5, heavy-6, heavy-7, heavy-8, heavy-9, heavy-10, light-1, light-2]
     steps:
