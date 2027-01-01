@@ -111,6 +111,11 @@ RSS and took 712 seconds locally. Unit jobs and builds now run in a 13 GiB
 memory cgroup. Locally, heavy-2 under that cap passed in 390 seconds, peak
 RSS was 13598940 KB, and at least 1850 MB of RAM stayed available.
 
+The first CI run on `94240c8` passed, including provenance in 7 minutes 59
+seconds. Provenance kept at least 955 MB of RAM available. The browser build
+kept at least 1734 MB available. heavy-2 kept at least 1203 MB available.
+Blood RSS stayed near 13.6 GB, and swap took the rest.
+
 One job builds the portable browser and stores `dist/blood-browser` in the
 Actions cache. The key is the runner OS, `package.lock`, `workspace.blood`,
 and the commit. Integration downloads that artifact and does not rebuild. It also runs
