@@ -4,8 +4,11 @@
 import argparse
 from collections import Counter
 import json
+import os
+import pty
 import subprocess
 import sys
+import time
 
 
 def blood_json(*args):
@@ -80,6 +83,44 @@ def verify(report, names, *, listing):
     print(f"{'Listed' if listing else 'Passed'} {picked} tests ({report['skipped']} platform exclusions)")
 
 
+def note_current(line):
+    # The wrapper heartbeat reads this file. Blood prints the test name before the test runs.
+    if " (depth " not in line:
+        return
+    path = os.environ.get("BLOOD_SHARD_STATUS", "hang-current.txt")
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(f"{int(time.time())}\t{line.strip()}\n")
+
+
+def run_blood(args):
+    # A pipe makes Blood hold every test name until the shard exits. A pseudo-terminal
+    # prints each name when that test starts, so a hang can be named.
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execvp(args[0], args)
+    pending = ""
+    while True:
+        try:
+            data = os.read(fd, 4096)
+        except OSError:
+            break
+        if not data:
+            break
+        text = data.decode("utf-8", "replace")
+        sys.stdout.write(text)
+        sys.stdout.flush()
+        pending += text
+        while "\n" in pending:
+            line, pending = pending.split("\n", 1)
+            note_current(line)
+    if pending:
+        note_current(pending)
+    _, status = os.waitpid(pid, 0)
+    if os.WIFEXITED(status):
+        return os.WEXITSTATUS(status)
+    return 1
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--heavy-count", type=int, required=True)
@@ -104,9 +145,10 @@ def main():
         # Blood buffers shard output until the process exits. Name the shard now
         # so a later timeout log still says which lane was running.
         print(f"shard {args.shard}: running {len(names)} tests", flush=True)
-        # The slowest passing test is about 10s. 120s fails a hung test body.
-        # Setup before the first test is outside that limit and is covered by
-        # the shard wrapper.
+        # Blood prints each test name only when the invocation exits, so the
+        # wrapper cannot see the live test. Keep the shard list for the timeout probe.
+        with open(os.environ.get("BLOOD_SHARD_TESTS", "hang-shard-tests.txt"), "w", encoding="utf-8") as handle:
+            handle.write("\n".join(names) + "\n")
         ran = subprocess.run(
             ["blood", "test", "--all-reaching", "--exact", "--format=tty", "--timeout", "120", "--slowest", "15", *filters],
             check=False,

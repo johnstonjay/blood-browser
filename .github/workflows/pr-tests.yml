@@ -52,8 +52,9 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     name: Build browser
-    # One 15-minute attempt, then one retry, plus setup.
-    timeout-minutes: 40
+    # One 10-minute attempt, then one retry, plus setup. The job limit stays
+    # under 30 minutes so the wrapper fails first and the log is kept.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
@@ -74,7 +75,13 @@ jobs:
           packaging/ci/install-runner-deps.sh clang lld fonts-liberation binutils
           ./install.sh toolchain
       - name: Build browser
-        run: packaging/ci/retry-timeout.sh 900 packaging/ci/portable-browser-build.sh
+        run: packaging/ci/retry-timeout.sh 600 packaging/ci/portable-browser-build.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-build-hang-dump
+          path: hang-dump.txt
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: blood-browser-linux
@@ -192,8 +199,9 @@ jobs:
           && (startsWith(matrix.lane, 'heavy-') && 'jog-max-16vcpu' || 'jog-max-8vcpu')
           || 'ubuntu-24.04' }}
     name: ${{ matrix.lane == 'check' && 'Workspace check' || matrix.lane == 'inventory' && 'Unit test inventory' || format('Unit tests ({0})', matrix.lane) }}
-    # Setup, one 600s attempt, and one retry need more than 15 minutes.
-    timeout-minutes: ${{ startsWith(matrix.lane, 'heavy-') && 30 || 60 }}
+    # Wrapper limit is 600s, with one retry. The job limit stays under 30
+    # minutes so the wrapper fails first and GitHub keeps the log.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -244,6 +252,12 @@ jobs:
             light-*) unit --shard "$LANE" ;;
             *) echo "Unknown validation lane: $LANE" >&2; exit 1 ;;
           esac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hang-dump-${{ matrix.lane }}
+          path: hang-dump.txt
+          if-no-files-found: ignore
 
   required:
     name: PR tests
