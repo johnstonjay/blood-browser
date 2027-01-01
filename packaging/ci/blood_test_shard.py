@@ -5,10 +5,8 @@ import argparse
 from collections import Counter
 import json
 import os
-import pty
 import subprocess
 import sys
-import time
 
 
 def blood_json(*args):
@@ -81,44 +79,6 @@ def verify(report, names, *, listing):
     ):
         raise ValueError("Blood did not report a complete, successful test selection")
     print(f"{'Listed' if listing else 'Passed'} {picked} tests ({report['skipped']} platform exclusions)")
-
-
-def note_current(line):
-    # The wrapper heartbeat reads this file. Blood prints the test name before the test runs.
-    if " (depth " not in line:
-        return
-    path = os.environ.get("BLOOD_SHARD_STATUS", "hang-current.txt")
-    with open(path, "w", encoding="utf-8") as handle:
-        handle.write(f"{int(time.time())}\t{line.strip()}\n")
-
-
-def run_blood(args):
-    # A pipe makes Blood hold every test name until the shard exits. A pseudo-terminal
-    # prints each name when that test starts, so a hang can be named.
-    pid, fd = pty.fork()
-    if pid == 0:
-        os.execvp(args[0], args)
-    pending = ""
-    while True:
-        try:
-            data = os.read(fd, 4096)
-        except OSError:
-            break
-        if not data:
-            break
-        text = data.decode("utf-8", "replace")
-        sys.stdout.write(text)
-        sys.stdout.flush()
-        pending += text
-        while "\n" in pending:
-            line, pending = pending.split("\n", 1)
-            note_current(line)
-    if pending:
-        note_current(pending)
-    _, status = os.waitpid(pid, 0)
-    if os.WIFEXITED(status):
-        return os.WEXITSTATUS(status)
-    return 1
 
 
 def main():
