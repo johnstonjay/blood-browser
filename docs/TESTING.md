@@ -97,6 +97,7 @@ shards passed locally in under 5 minutes. On `a011394`, heavy-2 was cancelled
 at the job limit while the other heavy shards passed in under 7 minutes.
 heavy-2 passed locally in 286 seconds; its slowest test was
 `app.a click waits for its target as long as the job may take` at 5535 ms.
+A later local pass of all ten heavy shards finished in 161 to 278 seconds.
 The cancelled job kept no log, so that run did not name a hanging test.
 Retrying a 600-second timeout and then probing each test could run past the
 job limit, which is why a timeout now dumps stacks and exits.
