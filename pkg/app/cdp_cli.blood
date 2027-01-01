@@ -52,7 +52,7 @@ priv fn request_block(value: str) -> net.RequestBlock fails { ApiError } {
 
 /// Only these launch switches also consume a value in the next argument.
 priv fn launch_takes_value(name: str) -> bool {
-    name is "--port" | "--remote-debugging-port" | "--host" | "--token" | "--max-clients" | "--window-size" | "--user-agent" | "--proxy-server" | "--page-memory-mb" | "--allow-origin"
+    name is "--port" | "--remote-debugging-port" | "--host" | "--token" | "--max-clients" | "--window-size" | "--user-agent" | "--proxy-server" | "--page-memory-mb" | "--allow-origin" | "--allow-hosts" | "--pin-spki"
 }
 
 /// Chrome's flags that mean something here. The many others it takes are accepted and ignored: launchers
@@ -106,6 +106,13 @@ priv fn cdp_config(args: [str], secret: str) -> CdpConfig fails { ApiError } {
                 if bytes < js.PAGE_LIMIT { fail bad("--page-memory-mb must be at least 768") }
                 c.page.memory_limit = bytes
             }
+            "--allow-hosts" => {
+                for host in value.split(",") {
+                    if host.trim() == "" { continue }
+                    if c.page.allow_hosts.len() >= 128 { fail bad("At most 128 allowed hosts") }
+                    c.page.allow_hosts.push(checked_allow_host(host)?)
+                }
+            }
             "--allow-origin" => {
                 let site = exact_origin(value)?
                 if c.page.allow_origins.len() >= 128 { fail bad("At most 128 allowed origins") }
@@ -129,6 +136,7 @@ priv fn cdp_config(args: [str], secret: str) -> CdpConfig fails { ApiError } {
             "--no-first-page" => c.first_page = false
             "--no-startup-window" => c.first_page = false
             "--user-data-dir" => c.user_data_dir = value
+            "--ephemeral" => c.ephemeral = true
             "--window-size" => {
                 let d = value.split(if value.contains("x") { "x" } else { "," })
                 if d.len() != 2 { fail bad("write --window-size as WIDTH,HEIGHT") }
@@ -142,6 +150,11 @@ priv fn cdp_config(args: [str], secret: str) -> CdpConfig fails { ApiError } {
             "--proxy-bypass-list" => c.page.no_proxy = value
             "--host-resolver-rules" => c.page.host_rules = value
             "--ignore-certificate-errors" => c.page.insecure = true
+            "--require-ocsp" => c.page.require_ocsp = true
+            "--pin-spki" => {
+                if c.page.spki_pins.len() >= 128 { fail bad("At most 128 SPKI pins") }
+                c.page.spki_pins.push(checked_spki_pin(value)?)
+            }
             "--cdp" | "--webdriver" => {}
             // Of ours a wrong name is a mistake; Chrome's are too many to know.
             _ => if serve { fail bad("unknown option for serve --cdp: $name") }
@@ -161,6 +174,8 @@ priv fn cdp_config(args: [str], secret: str) -> CdpConfig fails { ApiError } {
     // Whoever needs a token may be on another machine, and has no business in the files of this one.
     c.addons = !serve && automation && !extensions_disabled && local && c.token == "" && (c.pipe || c.port == 0)
     c.page.files = c.token == "" || files
+    // A file URL has no host to match, so an allowlist refuses local files the same way the CLI does.
+    if !c.page.allow_hosts.is_empty() || !c.page.allow_origins.is_empty() { c.page.files = false }
     c.page.private_networks = c.token == "" || private_networks == .Some(true)
     c
 }

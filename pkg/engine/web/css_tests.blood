@@ -252,7 +252,11 @@ test "animations: script animations run on the clock, finish and tell" {
     lab(mut rt, "<!doctype html><div id=a style='width:100px'></div>")
     assert run(mut rt, "log = []; x = a.animate({width: ['0px', '100px'], opacity: [0, 1]}, {duration: 100, easing: 'linear', fill: 'both'}); x.onfinish = () => log.push('event'); x.finished.then(() => log.push('promise')); x.playState + x.pending") == "runningtrue"
     run_frame(mut rt, [], 1000.0)
-    assert run(mut rt, "getComputedStyle(a).width + x.pending + x.startTime") == "0pxfalse1000"
+    // startTime is converted through the document clock, so it can print a
+    // few ulps away from the frame stamp.
+    assert run(mut rt, "getComputedStyle(a).width + x.pending") == "0pxfalse"
+    let started = std.num.parse_f64(run(mut rt, "String(x.startTime)")) ?? 0.0
+    assert started > 999.999 && started < 1000.001
     run_frame(mut rt, [], 1050.0)
     assert run(mut rt, "getComputedStyle(a).width + getComputedStyle(a).opacity + a.offsetWidth") == "50px0.550"
     run_frame(mut rt, [], 1200.0)

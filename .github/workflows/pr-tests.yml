@@ -3,7 +3,7 @@ name: PR tests
 # Run every test gate for every pull-request revision, without path filters.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened]
   merge_group:
 
 # Only cancel duplicate runs of the same tested ref and merge SHA. An old
@@ -12,8 +12,10 @@ concurrency:
   group: pr-tests-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
-# Fork PRs run with GitHub's read-only token.  Do not add secrets, caches, or
+# Fork PRs run with GitHub's read-only token. Do not add secrets or
 # pull_request_target here: this workflow builds and executes PR-controlled code.
+# The browser cache key includes the commit, so a later revision cannot reuse
+# an earlier binary. Fork pull requests can restore a cache and cannot save one.
 permissions:
   contents: read
 
@@ -45,12 +47,48 @@ jobs:
         shell: powershell
         run: ./packaging/windows/test/transaction.ps1
 
-  integration:
+  build:
     needs: jog-access
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    name: Build browser
+    # One 15-minute attempt, then one retry, plus setup.
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Restore the browser build
+        id: browser-cache
+        uses: actions/cache@v4
+        with:
+          path: dist
+          key: blood-browser-${{ runner.os }}-${{ hashFiles('package.lock', 'workspace.blood') }}-${{ github.sha }}
+      - name: Provision compiler memory
+        if: steps.browser-cache.outputs.cache-hit != 'true'
+        run: packaging/ci/provision-compiler-memory.sh
+      - name: Install build dependencies
+        if: steps.browser-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          packaging/ci/install-runner-deps.sh clang lld fonts-liberation binutils
+          ./install.sh toolchain
+      - name: Build browser
+        run: packaging/ci/retry-timeout.sh 900 packaging/ci/portable-browser-build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blood-browser-linux
+          path: dist/blood-browser
+          if-no-files-found: error
+
+  integration:
+    needs: [jog-access, build]
     if: ${{ !cancelled() }}
     # Once the unit suite is sharded, the optimized portable build is the
     # critical path. Use more cores on the existing trusted Jog route only.
-    runs-on: ${{ (github.event_name == 'merge_group' || needs.jog-access.outputs.eligible == 'true') && 'jog-max-16vcpu' || 'ubuntu-24.04' }}
+    # This fork has no Jog runners. Same-repo pull requests used to wait forever
+    # on jog-max-16vcpu. Pull requests use GitHub-hosted runners.
+    runs-on: ${{ github.event_name == 'merge_group' && 'jog-max-16vcpu' || 'ubuntu-24.04' }}
     name: Build and integration tests
     timeout-minutes: 120
     steps:
@@ -75,35 +113,25 @@ jobs:
           node --version
           python3 --version
 
-      - name: Prepare the portable sysroot, compiler, and Docker builder
+      - name: Prepare the Docker builder
         shell: bash
-        run: |
-          set -euo pipefail
-          ./packaging/glibc/sysroot.sh x64 "$RUNNER_TEMP/sysroot" &
-          sysroot=$!
-          ./install.sh toolchain &
-          compiler=$!
-          docker buildx inspect --bootstrap &
-          builder=$!
-          status=0
-          for task in "$sysroot" "$compiler" "$builder"; do
-            wait "$task" || status=1
-          done
-          exit "$status"
+        run: docker buildx inspect --bootstrap
 
-      - name: Build browser
+      - name: Restore the browser build
+        uses: actions/download-artifact@v4
+        with:
+          name: blood-browser-linux
+          path: dist
+
+      - name: Install the cached browser
         shell: bash
         run: |
           set -euo pipefail
-          export PATH="$HOME/.blood/bin:$HOME/.local/bin:$PATH"
-          # Use the repository's glibc sysroot and linker wrapper, matching the
-          # portable Linux release build (glibc 2.28 rather than runner glibc).
-          BLOOD_SYSROOT="$RUNNER_TEMP/sysroot"
-          export BLOOD_SYSROOT
-          BLOOD_CC="$GITHUB_WORKSPACE/packaging/glibc/clang"
-          export BLOOD_CC
-          ./install.sh build
-          test -x "$HOME/.local/bin/blood-browser"
+          # Artifact download does not keep the executable bit.
+          chmod +x dist/blood-browser
+          test -x dist/blood-browser
+          mkdir -p "$HOME/.local/bin"
+          cp dist/blood-browser "$HOME/.local/bin/blood-browser"
           "$HOME/.local/bin/blood-browser" version
 
       - name: Test native installer and managed updates offline
@@ -113,6 +141,19 @@ jobs:
           sh packaging/test-install-path.sh
           sh tests/buildtime/installer.sh
           python3 packaging/test-update-notice.py "$HOME/.local/bin/blood-browser"
+
+      - name: OCSP staple and host allowlist checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.blood/bin:$PATH"
+          ./install.sh toolchain
+          blood build tls12.probe.main -o /tmp/bb-tls12-probe
+          blood build netprobe.main -o /tmp/net-release
+          python3 pkg/tls12/tools/ocsp_staple.py /tmp/bb-tls12-probe
+          python3 tests/net/allow_hosts.py /tmp/net-release "$HOME/.local/bin/blood-browser"
+          python3 tests/browser_policy.py "$HOME/.local/bin/blood-browser"
+          python3 tests/mcp_guard.py "$HOME/.local/bin/blood-browser"
 
       - name: Browser smoke, native WebDriver, and Docker integration
         shell: bash
@@ -147,16 +188,19 @@ jobs:
     # Reserve the wider existing runner for browser-heavy units, not setup
     # or the lighter package tests. Forks keep the GitHub-hosted runner.
     runs-on: >-
-      ${{ (github.event_name == 'merge_group' || needs.jog-access.outputs.eligible == 'true')
+      ${{ github.event_name == 'merge_group'
           && (startsWith(matrix.lane, 'heavy-') && 'jog-max-16vcpu' || 'jog-max-8vcpu')
           || 'ubuntu-24.04' }}
     name: ${{ matrix.lane == 'check' && 'Workspace check' || matrix.lane == 'inventory' && 'Unit test inventory' || format('Unit tests ({0})', matrix.lane) }}
-    timeout-minutes: 20
+    # Setup, one 600s attempt, and one retry need more than 15 minutes.
+    timeout-minutes: ${{ startsWith(matrix.lane, 'heavy-') && 30 || 60 }}
     strategy:
       fail-fast: false
       matrix:
         # Keep each pool numbered consecutively from 1.
-        lane: [check, inventory, heavy-1, heavy-2, heavy-3, heavy-4, heavy-5, light-1, light-2]
+        # Successful heavy shards finished in about 3.5 to 7 minutes. Ten shards
+        # keeps each lane near half of that, well under 25 minutes.
+        lane: [check, inventory, heavy-1, heavy-2, heavy-3, heavy-4, heavy-5, heavy-6, heavy-7, heavy-8, heavy-9, heavy-10, light-1, light-2]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -175,7 +219,7 @@ jobs:
         env:
           LANE: ${{ matrix.lane }}
           MATRIX_JOBS: ${{ strategy.job-total }}
-          HEAVY_SHARDS: 5
+          HEAVY_SHARDS: 10
           BLOOD_TEST_COHORT: 1
           BLOOD_TEST_VM: 1
           BLOOD_NO_VERDICT_CACHE: 1
@@ -195,7 +239,8 @@ jobs:
               python3 -B packaging/ci/test/blood_test_shard_test.py
               unit --inventory
               ;;
-            heavy-*|light-*) unit --shard "$LANE" ;;
+            heavy-*) BLOOD_QUERY_V2_COLD=1 packaging/ci/retry-timeout.sh 600 python3 packaging/ci/blood_test_shard.py --heavy-count "$HEAVY_SHARDS" --light-count "$light_shards" --shard "$LANE" ;;
+            light-*) unit --shard "$LANE" ;;
             *) echo "Unknown validation lane: $LANE" >&2; exit 1 ;;
           esac
 

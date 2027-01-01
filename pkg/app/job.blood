@@ -121,6 +121,10 @@ pub struct Job {
     pub browser_proxy: bool = false
     pub host_rules: str = ""
     pub insecure: bool = false
+    pub require_ocsp: bool = false
+    pub spki_pins: Vec<str> = []
+    /// Extra PEM certificate authorities to trust, for a private test CA.
+    pub ca_files: Vec<str> = []
     pub allow_private: bool = true
     pub allow_file: bool = true
     /// The only origins the page may contact, in the form `exact_origin` gives. Empty for all.
@@ -129,6 +133,7 @@ pub struct Job {
     /// Request types not to load: "image", "font", "style", "script", "media".
     pub block: Vec<str> = []
     pub block_hosts: Vec<str> = []
+    pub allow_hosts: Vec<str> = []
 
     /// The page's date in Unix milliseconds and the seed of its randomness, for runs that must repeat.
     pub clock_ms: f64 = 0.0

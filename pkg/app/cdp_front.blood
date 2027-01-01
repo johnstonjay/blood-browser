@@ -118,6 +118,7 @@ priv struct CdpConfig {
     first_page: bool = true
     first_url: str = "about:blank"
     user_data_dir: str = ""
+    ephemeral: bool = false
     /// The address to listen on. Any but loopback needs `token`.
     host: str = "127.0.0.1"
     /// Clients prove themselves with it, as `Authorization: Bearer` or `?token=`. "" lets any local
@@ -151,11 +152,14 @@ priv struct CdpPageConfig {
     proxy: str = ""
     no_proxy: str = ""
     insecure: bool = false
+    require_ocsp: bool = false
+    spki_pins: Vec<str> = []
     browser_insecure: bool = false
     /// May clients read files of this machine, for uploads and `file:` pages, and write downloads?
     files: bool = true
     private_networks: bool = true
     allow_origins: Vec<str> = []
+    allow_hosts: Vec<str> = []
     /// Trusted local operator setting, parsed only by `serve --cdp`; never from DevTools.
     memory_limit: u64 = js.PAGE_LIMIT
 }

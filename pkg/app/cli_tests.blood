@@ -178,6 +178,19 @@ test "network limits reach the job and refuse local files" {
         let listed = batch(.Markdown, cli.matches(page_spec(), ["example.test", "--allow-origin", "https://EXAMPLE.test:443", "--allow-origin=http://127.0.0.1:5000/"])?)?
         assert listed.job.allow_private && !listed.job.allow_file
         assert listed.job.allow_origins == ["https://example.test", "http://127.0.0.1:5000"]
+        let pin = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        let pinned = batch(.Markdown, cli.matches(page_spec(), ["example.test", "--require-ocsp", "--pin-spki", "Example.TEST.=$pin"])?)?
+        assert pinned.job.require_ocsp && pinned.job.spki_pins == ["example.test=$pin"]
+        let bad_pin: Option<Batch> = try batch(.Markdown, cli.matches(page_spec(), ["example.test", "--pin-spki", "example.test=abc"])?)
+        assert bad_pin.is_none()
+        let star: Option<Batch> = try batch(.Markdown, cli.matches(page_spec(), ["example.test", "--allow-hosts", "*"])?)
+        assert star.is_none()
+        let ephemeral: Option<Batch> = try parse_batch(.Text, ["text", "https://example.test", "--ephemeral", "--cookie-jar", "jar.json"])
+        assert ephemeral.is_none()
+        let memory = parse_batch(.Text, ["text", "https://example.test", "--ephemeral"])?
+        assert memory.jar == ""
+        let hosts = batch(.Markdown, cli.matches(page_spec(), ["example.test", "--allow-hosts", "stanfordhealthcare.org,mychart.org"])?)?
+        assert hosts.job.allow_hosts == ["stanfordhealthcare.org", "mychart.org"]
         // Pages of a batch get their job over a pipe.
         let c = net_config(Job.decode(listed.job.encode())?)?
         assert c.allow_origins == listed.job.allow_origins && !c.allow_file

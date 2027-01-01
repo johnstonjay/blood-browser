@@ -21,6 +21,8 @@ priv struct Args {
     priv ca: str = ""
     priv extra: str = ""
     priv insecure: bool = false
+    priv require_ocsp: bool = false
+    priv pins: Vec<str> = []
     priv versions: tls12.Versions = .Both
     priv alpn: Vec<str> = []
     priv get: str = ""
@@ -41,6 +43,8 @@ priv fn read_args(a: Vec<str>) -> Args {
         i += 1
         match k {
             "--insecure" => out.insecure = true
+            "--require-ocsp" => out.require_ocsp = true
+            "--pin-spki" => { out.pins.push(v); i += 1 }
             "--only12" => out.versions = .Only12
             "--only13" => out.versions = .Only13
             "--show" => out.show = true
@@ -84,7 +88,19 @@ priv fn run(a: Args) -> u8 needs { std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys
     let t0 = std.sys.Clock.now()
     let roots = if a.ca.is_empty() { tls.TrustStore.system()? } else { tls.TrustStore.from_pem(std.sys.Fs.read(a.ca)?)? }
     let load = std.sys.Clock.now() - t0
-    let client = tls12.Client.new(move roots, tls12.Options { insecure: a.insecure, versions: a.versions })
+    let resume = a.pins.is_empty() && !a.require_ocsp
+    let client = tls12.Client.new(move roots, tls12.Options { insecure: a.insecure, versions: a.versions, require_ocsp: a.require_ocsp, resume })
+    for pin in a.pins {
+        let eq = pin.find("=") ?? 0
+        if eq == 0 || eq + 1 >= pin.len() { return say("error=setup pin=$pin", 2) }
+        let raw = pin[eq + 1..]
+        let text = if raw.starts_with("sha256/") { raw[7..] } else { raw }
+        let bytes = std.enc.base64_decode_vec(text, .Standard) ?? []
+        if bytes.len() != 32 { return say("error=setup pin=$pin", 2) }
+        let sum: [u8; 32] = [0; 32]
+        for i in 0u64..32u64 { sum[i] = bytes[i] }
+        client.add_pin(pin[..eq], sum)
+    }
     if !a.extra.is_empty() { let _ = client.add_intermediate(std.sys.Fs.read(a.extra)?) }
     let addr = if a.connect.is_empty() {
         let found = try { std.sys.Dns.resolve(a.host)? } catch { e => return say("error=dns host=${a.host} detail=$e", 2) }

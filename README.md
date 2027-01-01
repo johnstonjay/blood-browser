@@ -240,6 +240,11 @@ It's early, and it's moving fast. Not there yet:
 
 [Commands](apps/web/content/docs/cli.mdx) · [HTTP](apps/web/content/docs/http-api.mdx) · [Playwright](apps/web/content/docs/playwright.mdx) · [Puppeteer](apps/web/content/docs/puppeteer.mdx) · [Selenium](apps/web/content/docs/selenium.mdx) · [MCP](apps/web/content/docs/mcp.mdx) · [AI agent](apps/web/content/docs/agent.mdx) · [Scraping guide](apps/web/content/docs/guides/scraping.mdx) · [Servers](apps/web/content/docs/server.mdx) · [Troubleshooting](apps/web/content/docs/about/troubleshooting.mdx)
 
+This fork's review notes: [walkthrough](docs/WALKTHROUGH.md) · [security setup](docs/SECURITY-SETUP.md) · [how to run tests](docs/TESTING.md) · [troubleshooting](docs/TROUBLESHOOTING.md) · [change record](docs/CHANGES.md) · [ADRs](docs/adr/0001-blood-0-0-28-toolchain.md).
+OCSP stapling and SPKI pins: [ADR 0002](docs/adr/0002-ocsp-stapling-and-spki-pins.md).
+Ephemeral cookies: [ADR 0003](docs/adr/0003-ephemeral-cookies-and-profile.md).
+Host allowlist: [ADR 0004](docs/adr/0004-host-allowlist.md).
+
 ## Build from source
 
 ### Windows x64
@@ -256,11 +261,11 @@ pool, servers, MCP, agent and saved scripts still need Unix process support.
 <details>
 <summary>Four lines and a coffee.</summary>
 
-On Ubuntu 24.04, with 20 GB of memory and swap together:
+This fork builds with Blood 0.0.28. On Ubuntu 24.04, with 20 GB of memory and swap together:
 
 ```sh
 sudo apt-get install clang-18 lld-18 curl git ca-certificates fonts-liberation
-gh repo clone context-dot-dev/blood-browser && cd blood-browser
+gh repo clone johnstonjay/blood-browser && cd blood-browser
 ./install.sh doctor
 ./install.sh build
 ```

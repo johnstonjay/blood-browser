@@ -26,3 +26,23 @@ Be clear about what this program is and isn't:
   (`BLOOD_BROWSER_TOKEN`), and never expose them to the internet.
 
 Only the latest release gets fixes.
+
+## This fork
+
+Source builds of this fork use Blood 0.0.28. Do not rebuild it with Blood
+0.0.21 or any other toolchain through 0.0.23: those compilers are covered by
+memory-safety advisories, including GHSA-3fm7-8g2x-5g6g.
+
+The TLS stack is still first-party and unaudited. It now checks OCSP staples
+when a server sends one, refuses must-staple certificates without a valid
+staple, and can require a staple with `--require-ocsp`. It still does not
+fetch OCSP or CRLs. `--pin-spki` can pin a host to a known public key.
+Cookies and profiles are still stored as plaintext JSON unless the process
+is started with `--ephemeral`, which keeps them in memory and writes neither
+a cookie jar nor `blood-storage.json`. Until later changes land, use this
+build for public pages inside the sandbox wrapper, with no logins. See
+[docs/SECURITY-SETUP.md](docs/SECURITY-SETUP.md).
+`--allow-hosts` refuses requests to hosts that are not listed.
+An OCSP issuer must be the certificate that signed the leaf. A malformed
+`--pin-spki` stops startup. MCP can take the same host, staple, pin, and
+ephemeral flags, and `--mcp-guard` refuses form-changing tools.

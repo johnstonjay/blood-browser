@@ -7,6 +7,7 @@ priv const HS_SERVER_HELLO: u8 = 2
 priv const HS_TICKET: u8 = 4
 priv const HS_ENCRYPTED_EXTENSIONS: u8 = 8
 priv const HS_CERTIFICATE: u8 = 11
+priv const HS_CERTIFICATE_STATUS: u8 = 22
 priv const HS_KEY_EXCHANGE: u8 = 12
 priv const HS_CERTIFICATE_REQUEST: u8 = 13
 priv const HS_HELLO_DONE: u8 = 14
@@ -40,6 +41,7 @@ priv const AL_MISSING_EXT: u8 = 109
 priv const AL_UNSUPPORTED_EXT: u8 = 110
 
 priv const EXT_SERVER_NAME: u16 = 0
+priv const EXT_STATUS_REQUEST: u16 = 5
 priv const EXT_GROUPS: u16 = 10
 priv const EXT_POINT_FORMATS: u16 = 11
 priv const EXT_SIGNATURES: u16 = 13

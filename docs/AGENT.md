@@ -156,8 +156,10 @@ effort parameters varies. Use `--no-stream` for JSON-only endpoints.
   yourself with `/fill selector=#pw secret=NAME`. Never put the value in an
   argument or a prompt. During `/login` the model hears only whether the
   page moved on and whether a password field is left. Afterwards it can
-  read pages again with the value masked, but screenshots and JavaScript
-  stay off until `/reset`. Only grant a secret to a site you trust: its
+  read pages again with the value masked. Screenshots and JavaScript stay
+  off while a filled secret field is still on the page, and turn back on
+  after a real navigation away or after those fields are cleared or
+  removed. Only grant a secret to a site you trust: its
   code can read, transform and send what is typed there.
 - See [what a model may do](#what-a-model-may-do). Text and images from
   sites are data, but they still go to the provider: don't open pages you

@@ -89,8 +89,11 @@ provider. The tests use a local search endpoint, not a live provider.
   must be nonempty and at most 4,096 bytes; unavailable items fail closed. HTTP is permitted only for a loopback test origin. Pass the name as `secret` to `fill`,
   not the value. Literal password fills are refused. The browser does not
   copy the launching environment into page processes. Once a secret is
-  used, images and arbitrary evaluation are disabled for that browser,
-  and matching text is redacted. Cookies are listed without values.
+  filled, screenshot and evaluate stay off while that field still holds a
+  value. They turn back on after a real navigation away from that URL, or
+  after every field that received a secret is cleared or removed. A hash
+  change is not a navigation. Matching text stays redacted. Cookies are
+  listed without values.
   **Only grant a secret to a site you trust.** Page code can read input,
   send it to a server, or transform it; text redaction cannot prevent a
   malicious recipient from disclosing it. Never put secrets in other

@@ -11,7 +11,7 @@ priv fn profile_error() -> u8 needs { std.sys.Stdio } {
 }
 
 priv fn cdp_serve(move cfg:CdpConfig) -> u8 needs { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sys } fails { std.sys.IoError } {
-    if cfg.user_data_dir == "" || cfg.private_clients || !cfg.page.files || cfg.token != "" {
+    if cfg.ephemeral || cfg.user_data_dir == "" || cfg.private_clients || !cfg.page.files || cfg.token != "" {
         return serve_profile(move cfg,"")?
     }
     let dir = cfg.user_data_dir.clone()
@@ -70,7 +70,7 @@ priv fn profile_save(f:Front, file:str, at:u64 = 0) needs { std.sys.Host, std.os
 
 /// Take the profile directory of a WebDriver session. The descriptor holds the lock until the session ends.
 priv fn driver_profile(mut f:Front, mut d:Driver) needs { std.sys.Host, std.os.Libc } fails { DriverError } {
-    if d.profile == "" { return }
+    if d.profile == "" || f.cfg.ephemeral { return }
     if !f.cfg.page.files || f.cfg.token != "" { fail wd_error("session not created","Profiles need a browser that may use local files") }
     let dir = d.profile.clone()
     let busy = wd_error("session not created","Failed to create a ProcessSingleton for your profile directory. The profile is busy or not writable.")

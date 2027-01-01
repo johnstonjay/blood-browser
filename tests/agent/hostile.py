@@ -81,9 +81,10 @@ def login():
         r=subprocess.run([bin,'agent','--no-llm','--allow-private-networks','--download-dir',d,'--secret','AUTH_TOKEN='+base,'--url',base+'/bait'],
             input=lines,cwd=d,env={'HOME':d,'AUTH_TOKEN':pin},capture_output=True,text=True,timeout=20)
         import base64
-        everything=r.stdout+r.stderr+''.join(p.read_text() for p in Path(d).rglob('*') if p.is_file())
+        blobs=[r.stdout.encode(),r.stderr.encode()]+[p.read_bytes() for p in Path(d).rglob('*') if p.is_file()]
+        everything=b''.join(blobs)
         assert 'Welcome' in r.stdout and '[redacted]' in r.stdout,r.stdout
-        for form in (pin,base64.b64encode(pin.encode()).decode()):assert form not in everything
+        for form in (pin.encode(),base64.b64encode(pin.encode())):assert form not in everything
         r=subprocess.run([bin,'agent','--no-llm','--secret','AUTH_TOKEN='+base,'--task','/tabs'],cwd=d,env={'HOME':d,'AUTH_TOKEN':'abc'},capture_output=True,text=True,timeout=10)
         assert r.returncode and 'too short' in r.stderr
     print('credentials: only /login, only on the granted site, never echoed')
@@ -126,7 +127,7 @@ def mcp():
         out,err=talk([('goto',dict(url=other+'/')),('fill',dict(selector='body',secret='AUTH_TOKEN')),('goto',dict(url=base+'/bait')),('fill',dict(selector='#pw',secret='HOME')),
                       ('markdown',{}),('fill',dict(selector='#pw',secret='AUTH_TOKEN')),('click',dict(selector='#login')),('markdown',{}),('html',{}),('tabs',{}),('screenshot',{}),
                       ('evaluate',dict(expression='document.body.innerText'))],*grant,env={'AUTH_TOKEN':pin})
-        assert [bad(r) for r in out]==[False,True,False,True,False,False,False,False,False,False,True,True],[bad(r) for r in out]
+        assert [bad(r) for r in out]==[False,True,False,True,False,False,False,False,False,False,False,False],[bad(r) for r in out]
         text=json.dumps(out)
         assert pin not in text+err and '[redacted]' in text and 'signed in' in log
         page=out[4]['result']['content'][0]['text']

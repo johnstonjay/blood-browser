@@ -198,5 +198,12 @@ test "viewport flag aliases window-size in agent, run and mcp" {
         assert cfg.page.width == 1440 && cfg.page.height == 900
         let mcp_cfg = tool_config(["mcp","--viewport=1024x768"])?
         assert mcp_cfg.page.width == 1024 && mcp_cfg.page.height == 768
+        let pin = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        let locked = tool_config(["mcp","--allow-hosts","Example.TEST.","--require-ocsp","--pin-spki","example.test=$pin","--ephemeral","--mcp-guard"])?
+        assert locked.page.allow_hosts == ["example.test"] && locked.page.require_ocsp && locked.ephemeral && locked.tool_policy.guard
+        assert locked.page.spki_pins == ["example.test=$pin"] && !locked.page.files
+        assert (try tool_config(["mcp","--mcp-guard"])).is_err()
+        assert (try tool_config(["mcp","--pin-spki","example.test=abc"])).is_err()
+        assert (try tool_config(["mcp","--allow-hosts","*"])).is_err()
     }
 }

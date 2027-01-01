@@ -63,7 +63,7 @@ For several URLs the highest error code wins.
 """
 
 priv fn option(mut s: cli.Spec, name: str, short: str, help: str) {
-    let kind: cli.Kind = if name is "header" | "cookie" | "block" | "block-hosts" | "allow-origin" { .Many } else { .Maybe }
+    let kind: cli.Kind = if name is "header" | "cookie" | "block" | "block-hosts" | "allow-hosts" | "allow-origin" | "pin-spki" { .Many } else { .Maybe }
     let _ = cli.arg(mut s, cli.ROOT_CMD, name.clone(), kind, cli.Attrs {
         role: .Option { long: name.clone(), short: short.clone(), aliases: match name { "timeout" => ["timeout-ms"], "wait-for" => ["wait-selector"], _ => [] } }, help: help.clone()
     })
@@ -123,15 +123,21 @@ priv fn page_spec_with_intro(move intro: str) -> cli.Spec {
     flag(mut s, "block-private-networks", "Refuse private, loopback and link-local addresses, and local files")
     option(mut s, "allow-origin", "", "Contact only this exact origin, and no local files: https://example.org (repeatable)")
     flag(mut s, "insecure", "Skip TLS certificate verification")
+    flag(mut s, "require-ocsp", "Refuse a TLS handshake that has no valid OCSP staple")
+    option(mut s, "pin-spki", "", "Pin a host to a base64 SHA-256 of its certificate SPKI: example.org=BASE64 (repeatable)")
+    option(mut s, "ca-file", "", "PEM file of extra certificate authorities to trust")
+    option(mut s, "host-resolver-rules", "", "MAP rules, for example MAP site.example.test 127.0.0.1")
     flag(mut s, "no-javascript", "Disable page scripts")
     flag(mut s, "dark", "Prefer dark mode")
     option(mut s, "block-hosts", "", "Hosts not to contact, subdomains included: ads.example,stats.example (repeatable)")
+    option(mut s, "allow-hosts", "", "Contact only these hosts and their subdomains: stanfordhealthcare.org,mychart.org (repeatable)")
     option(mut s, "block", "", "image,font,style,script,media (repeatable)")
     option(mut s, "script", "", "JavaScript source for eval, or @FILE (@- for stdin)")
     option(mut s, "spec", "", "Extraction specification as JSON, or @FILE (@- for stdin)")
     option(mut s, "actions", "", "Ordered actions as a JSON array, or @FILE (@- for stdin)")
     option(mut s, "outputs", "", "render: comma-separated screenshot,markdown,html,text,data (data is what --script gives)")
     option(mut s, "cookie-jar", "", "Read and update a JSON cookie jar (one URL)")
+    flag(mut s, "ephemeral", "Keep cookies in memory and do not read or write a cookie jar")
     option(mut s, "clock-ms", "", "The date pages see, in Unix milliseconds, for repeatable runs")
     option(mut s, "seed", "", "Text that fixes Math.random, for repeatable runs")
     option(mut s, "timezone", "", "Time zone for Date and Intl: UTC or numeric offsets always work; named IANA zones need host zoneinfo")
@@ -218,8 +224,12 @@ priv fn batch(what: What, m: cli.Matches) -> Batch needs { std.sys.Fs, std.sys.S
             set_field(mut r, key, .Str(text), true)?
         }
     }
-    for name in ["landscape","print-background","header-footer","tagged-pdf","dark","full-page","transparent","main-only","prefer-markdown","insecure","json","timings"] {
+    for name in ["landscape","print-background","header-footer","tagged-pdf","dark","full-page","transparent","main-only","prefer-markdown","insecure","require-ocsp","json","timings"] {
         if has(m, name) { set_field(mut r, name.replace("-", "_"), .Bool(true), true)? }
+    }
+    for v in values(m, "pin-spki") {
+        if r.job.spki_pins.len() >= 128 { fail bad("At most 128 SPKI pins") }
+        r.job.spki_pins.push(checked_spki_pin(v)?)
     }
     if has(m, "viewport") {
         if has(m, "width") || has(m, "height") { fail bad("choose --viewport or --width and --height") }
@@ -241,14 +251,25 @@ priv fn batch(what: What, m: cli.Matches) -> Batch needs { std.sys.Fs, std.sys.S
     }
     if has(m, "block") { set_field(mut r, "block", .Str(std.text.join(values(m, "block"), ",")), true)? }
     if has(m, "block-hosts") { set_field(mut r, "block_hosts", .Str(std.text.join(values(m, "block-hosts"), ",")), true)? }
+    if has(m, "allow-hosts") {
+        for raw in values(m, "allow-hosts") {
+            for part in raw.split(",") {
+                if part.trim() == "" { continue }
+                if r.job.allow_hosts.len() >= 128 { fail bad("At most 128 allowed hosts") }
+                r.job.allow_hosts.push(checked_allow_host(part)?)
+            }
+        }
+    }
     for v in values(m, "allow-origin") {
         let site = exact_origin(v)?
         if r.job.allow_origins.len() >= 128 { fail bad("At most 128 allowed origins") }
         r.job.allow_origins.push(site)
     }
+    if has(m, "ca-file") { r.job.ca_files.push(value(m, "ca-file", "")) }
+    if has(m, "host-resolver-rules") { r.job.host_rules = value(m, "host-resolver-rules", "") }
     if has(m, "block-private-networks") { r.job.allow_private = false }
     // A file: URL has neither a network address nor an origin to check, so either limit refuses it.
-    r.job.allow_file = r.job.allow_private && r.job.allow_origins.is_empty()
+    r.job.allow_file = r.job.allow_private && r.job.allow_origins.is_empty() && r.job.allow_hosts.is_empty()
     r.job.links = !has(m, "no-links")
     r.job.images = !has(m, "no-images")
     r.job.scripts = !has(m, "no-javascript")
@@ -351,6 +372,7 @@ priv fn parse_batch(what: What, args: Vec<str>) -> Batch needs { std.sys.Fs, std
     let m = cli.matches(page_spec(), args.slice(1, args.len()))?
     let b = batch(what, m)?
     let jar = value(m, "cookie-jar", "")
+    if has(m, "ephemeral") && has(m, "cookie-jar") { fail bad("choose --ephemeral or --cookie-jar") }
     if has(m, "cookie-jar") {
         if jar == "" || jar == "-" || jar == b.output.replace("{n}", "1") || b.urls.len() != 1 { fail bad("use a separate cookie jar path with one URL") }
         b.job.session_jar = .Some([])

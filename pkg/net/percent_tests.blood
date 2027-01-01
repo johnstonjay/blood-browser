@@ -1,0 +1,8 @@
+namespace net
+
+test "percent decoding keeps malformed escapes and decodes complete ones" {
+    assert percent_bytes(std.bytes.of_str("a%2Fb%2")) == std.bytes.of_str("a/b%2")
+    assert percent_bytes(std.bytes.of_str("%zz")) == std.bytes.of_str("%zz")
+    assert percent_bytes(std.bytes.of_str("%")) == std.bytes.of_str("%")
+    assert percent_bytes([]) == []
+}

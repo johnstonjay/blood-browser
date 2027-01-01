@@ -1,0 +1,304 @@
+/// OCSP stapling (RFC 6066, RFC 6960, RFC 8446) and SPKI pins. No live OCSP fetch:
+/// a missing staple is accepted unless the leaf is must-staple or the caller asked
+/// to fail closed. A staple that is present is always checked.
+namespace tls12
+
+priv const MAX_STAPLE: u64 = 16384
+priv const OID_OCSP_BASIC: [u8; 9] = [0x2b, 6, 1, 5, 5, 7, 0x30, 1, 1]
+priv const OID_MUST_STAPLE: [u8; 8] = [0x2b, 6, 1, 5, 5, 7, 1, 24]
+priv const OID_SHA256: [u8; 9] = [0x60, 0x86, 0x48, 1, 0x65, 3, 4, 2, 1]
+priv const OID_SHA1: [u8; 5] = [0x2b, 0x0e, 3, 2, 0x1a]
+
+/// Read a TLS 1.3 CertificateEntry extension list and keep a status_request staple.
+priv fn staple_from_cert_exts(msg: [u8], exts: Reader) -> Vec<u8> fails { Error } {
+    let r = exts
+    let staple: Vec<u8> = []
+    let seen: Vec<u16> = []
+    while r.at < r.end {
+        let ty = get16(mut r, msg)?
+        let b = get_vec(mut r, msg, 2)?
+        for s in seen { if s == ty { fail broken(AL_ILLEGAL, "The server sent a TLS extension twice.") } }
+        seen.push(ty)
+        if ty == EXT_STATUS_REQUEST {
+            if get8(mut b, msg)? != 1 { fail broken(AL_DECODE, "The server sent a certificate status that isn't OCSP.") }
+            let body = get_vec(mut b, msg, 3)?
+            done(b)?
+            if left(body) == 0 || left(body) > MAX_STAPLE { fail broken(AL_DECODE, "The server sent an OCSP staple of a strange size.") }
+            staple = std.slice.to_vec(of(msg, body))
+        }
+        // RFC 8446 4.4.2: ignore unrecognized CertificateEntry extensions.
+    }
+    staple
+}
+
+/// After the chain is trusted, check pins and any staple. Called once per handshake.
+priv fn finish_revocation(mut c: Conn, cl: Client) fails { Error } {
+    if c.insecure || c.resumed { return }
+    check_pins(c, cl)?
+    let must = leaf_must_staple(c.leaf.view_of())
+    if c.staple.is_empty() {
+        if must || c.require_ocsp {
+            fail Error { kind: .Revoked, message: if must { "The server's certificate requires an OCSP staple, and none was sent." } else { "This connection requires an OCSP staple, and none was sent." }, answer: AL_BAD_CERT }
+        }
+        return
+    }
+    check_staple(c, cl)?
+}
+
+priv fn check_pins(c: Conn, cl: Client) fails { Error } {
+    let want: Vec<[u8; 32]> = []
+    let host = pin_host(c.host)
+    for p in cl.pins { if p.host == host { want.push(p.sha256) } }
+    if want.is_empty() { return }
+    let cert = tls.Cert.parse(c.leaf.view_of()) catch { tls.CertRejected { .. } => fail Error { kind: .PinMismatch, message: "The server's certificate can't be read for the SPKI pin.", answer: AL_BAD_CERT } }
+    let spki = c.leaf[cert.spki.off.to_u64()..cert.spki.off.to_u64() + cert.spki.len.to_u64()]
+    let got = std.crypto.sha256(spki)
+    for pin in want { if std.crypto.ct_eq(got, pin) { return } }
+    fail Error { kind: .PinMismatch, message: "The server's public key doesn't match the SPKI pin for ${c.host}.", answer: AL_BAD_CERT }
+}
+
+/// RFC 7633: TLS Feature extension listing status_request (5).
+priv fn leaf_must_staple(leaf: [u8]) -> bool {
+    let .Some(p) = peek(leaf, Reader { at: 0, end: leaf.len }) else { return false }
+    let .Some(body) = extension(leaf, p, OID_MUST_STAPLE) else { return false }
+    let r = body
+    let .Some(seq) = tlv(leaf, mut r) else { return false }
+    let list = seq.body
+    while tlv(leaf, mut list) is .Some(v) {
+        if v.tag == 0x02 && left_reader(v.body) == 1 && leaf[v.body.at] == 5 { return true }
+    }
+    false
+}
+
+priv fn left_reader(r: Reader) -> u64 { r.end - r.at }
+
+priv fn check_staple(c: Conn, cl: Client) fails { Error } {
+    if c.staple.len() > MAX_STAPLE { fail revoked("The OCSP staple is too large.") }
+    let issuer = issuer_der(c, cl) ?? fail revoked("The OCSP staple can't be checked without the issuer certificate.")
+    let parsed = parse_ocsp(c.staple.view_of()) ?? fail revoked("The OCSP staple can't be read.")
+    if parsed.status != 0 { fail revoked("The OCSP responder didn't return a successful status.") }
+    if !parsed.good { fail revoked("The OCSP staple says the server's certificate is revoked or unknown.") }
+    if c.now < parsed.this_update - 300 { fail revoked("The OCSP staple isn't valid yet.") }
+    if parsed.next_update is .Some(until) && c.now > until + 300 { fail revoked("The OCSP staple has expired.") }
+    if parsed.next_update is .None && c.now > parsed.this_update + 86400 { fail revoked("The OCSP staple is too old.") }
+    if !cert_id_matches(c.leaf.view_of(), issuer.view_of(), parsed) { fail revoked("The OCSP staple is for a different certificate.") }
+    let signer = if parsed.responder_cert.is_empty() { issuer.clone() } else { parsed.responder_cert.clone() }
+    if !parsed.responder_cert.is_empty() && !std.bytes.eq(parsed.responder_cert.view_of(), issuer.view_of()) && !responder_authorized(issuer.view_of(), parsed.responder_cert.view_of()) {
+        fail revoked("The OCSP staple was signed by a certificate the issuer didn't authorize.")
+    }
+    let cert = tls.Cert.parse(signer.view_of()) catch { tls.CertRejected { .. } => fail revoked("The OCSP signer certificate can't be read.") }
+    let key_src = signer.view_of()
+    let ok = try { tls.verify_signature(parsed.sig_alg, cert.key, key_src, parsed.tbs.view_of(), parsed.sig.view_of())?; true } catch { tls.BadSignature {} => false }
+    if !ok { fail revoked("The OCSP staple's signature is wrong.") }
+}
+
+priv fn revoked(message: str) -> Error {
+    Error { kind: .Revoked, message: own(message), answer: AL_BAD_CERT }
+}
+
+priv struct Ocsp {
+    priv status: u8
+    priv good: bool
+    priv this_update: i64
+    priv next_update: Option<i64>
+    priv hash_sha256: bool
+    priv issuer_name_hash: Vec<u8>
+    priv issuer_key_hash: Vec<u8>
+    priv serial: Vec<u8>
+    priv tbs: Vec<u8>
+    priv sig: Vec<u8>
+    priv sig_alg: tls.SigAlg
+    priv responder_cert: Vec<u8>
+}
+
+/// The issuer is the certificate that signed the leaf. A same-name certificate
+/// the server also sent is not enough: its key must verify the leaf signature.
+priv fn issuer_der(c: Conn, cl: Client) -> Option<Vec<u8>> {
+    let leaf = tls.Cert.parse(c.leaf.view_of()) catch { tls.CertRejected { .. } => return .None }
+    for i in 1..c.chain.len() {
+        let der = c.chain[i].clone()
+        if issuer_signed(c.leaf.view_of(), leaf, der.view_of()) { return .Some(der) }
+    }
+    for der in cl.extra {
+        if issuer_signed(c.leaf.view_of(), leaf, der.view_of()) { return .Some(der.clone()) }
+    }
+    for anchor in cl.roots.anchors() {
+        if issuer_signed(c.leaf.view_of(), leaf, anchor.der.view_of()) { return .Some(anchor.der.clone()) }
+    }
+    .None
+}
+
+priv fn issuer_signed(leaf_der: [u8], leaf: tls.Cert, der: [u8]) -> bool {
+    let cert = tls.Cert.parse_anchor(der) catch {
+        tls.CertRejected { .. } => {
+            let parsed = tls.Cert.parse(der) catch { tls.CertRejected { .. } => return false }
+            return leaf_signed_by(leaf_der, leaf, der, parsed)
+        }
+    }
+    leaf_signed_by(leaf_der, leaf, der, cert)
+}
+
+priv fn leaf_signed_by(leaf_der: [u8], leaf: tls.Cert, der: [u8], issuer: tls.Cert) -> bool {
+    if !span_eq(leaf_der, leaf.issuer, der, issuer.subject) { return false }
+    let tbs = leaf_der[leaf.tbs.off.to_u64()..leaf.tbs.off.to_u64() + leaf.tbs.len.to_u64()]
+    let sig = leaf_der[leaf.signature.off.to_u64()..leaf.signature.off.to_u64() + leaf.signature.len.to_u64()]
+    try { tls.verify_signature(leaf.sig_alg, issuer.key, der, tbs, sig)?; true } catch { tls.BadSignature {} => false }
+}
+
+priv fn span_eq(a: [u8], sa: std.bytes.Span, b: [u8], sb: std.bytes.Span) -> bool {
+    if sa.len != sb.len { return false }
+    std.bytes.eq(a[sa.off.to_u64()..sa.off.to_u64() + sa.len.to_u64()], b[sb.off.to_u64()..sb.off.to_u64() + sb.len.to_u64()])
+}
+
+priv fn cert_id_matches(leaf: [u8], issuer: [u8], parsed: Ocsp) -> bool {
+    let leaf_cert = tls.Cert.parse(leaf) catch { tls.CertRejected { .. } => return false }
+    let issuer_cert = tls.Cert.parse(issuer) catch { tls.CertRejected { .. } => return false }
+    let serial = leaf_serial(leaf) ?? return false
+    if !std.bytes.eq(serial.view_of(), parsed.serial.view_of()) { return false }
+    let name = issuer[issuer_cert.subject.off.to_u64()..issuer_cert.subject.off.to_u64() + issuer_cert.subject.len.to_u64()]
+    let key = issuer_key_bits(issuer, issuer_cert) ?? return false
+    let name_hash = digest_for(parsed.hash_sha256, name)
+    let key_hash = digest_for(parsed.hash_sha256, key.view_of())
+    std.bytes.eq(name_hash.view_of(), parsed.issuer_name_hash.view_of()) && std.bytes.eq(key_hash.view_of(), parsed.issuer_key_hash.view_of()) && leaf_cert.not_after > 0
+}
+
+priv fn digest_for(sha256: bool, data: [u8]) -> Vec<u8> {
+    if sha256 { std.slice.to_vec(std.crypto.sha256(data)) } else { std.slice.to_vec(std.crypto.sha1(data)) }
+}
+
+priv fn leaf_serial(leaf: [u8]) -> Option<Vec<u8>> {
+    let r = Reader { at: 0, end: leaf.len }
+    let outer = (tlv(leaf, mut r)?).body
+    let tbs = (tlv(leaf, mut outer)?).body
+    let first = tlv(leaf, mut tbs)?
+    let serial = if first.tag == 0xa0 { tlv(leaf, mut tbs)? } else { first }
+    if serial.tag != 0x02 { return .None }
+    .Some(std.slice.to_vec(of(leaf, serial.body)))
+}
+
+priv fn issuer_key_bits(issuer: [u8], cert: tls.Cert) -> Option<Vec<u8>> {
+    let spki = issuer[cert.spki.off.to_u64()..cert.spki.off.to_u64() + cert.spki.len.to_u64()]
+    let r = Reader { at: 0, end: spki.len }
+    let seq = (tlv(spki, mut r)?).body
+    let _ = tlv(spki, mut seq)?
+    let bits = tlv(spki, mut seq)?
+    if bits.tag != 0x03 || left_reader(bits.body) < 2 { return .None }
+    // Skip unused-bits count.
+    .Some(std.slice.to_vec(spki[bits.body.at + 1..bits.body.end]))
+}
+
+priv fn responder_authorized(issuer: [u8], responder: [u8]) -> bool {
+    let issuer_cert = tls.Cert.parse(issuer) catch { tls.CertRejected { .. } => return false }
+    let resp = tls.Cert.parse(responder) catch { tls.CertRejected { .. } => return false }
+    if !span_eq(responder, resp.issuer, issuer, issuer_cert.subject) { return false }
+    let ok = try { tls.verify_signature(resp.sig_alg, issuer_cert.key, issuer, responder[resp.tbs.off.to_u64()..resp.tbs.off.to_u64() + resp.tbs.len.to_u64()], responder[resp.signature.off.to_u64()..resp.signature.off.to_u64() + resp.signature.len.to_u64()])?; true } catch { tls.BadSignature {} => false }
+    if !ok { return false }
+    eku_ocsp_signing(responder)
+}
+
+priv fn eku_ocsp_signing(der: [u8]) -> bool {
+    let .Some(p) = peek(der, Reader { at: 0, end: der.len }) else { return false }
+    let .Some(body) = extension(der, p, [0x55, 0x1d, 0x25]) else { return false }
+    let r = body
+    let .Some(seq) = tlv(der, mut r) else { return false }
+    let list = seq.body
+    while tlv(der, mut list) is .Some(v) {
+        if v.tag == 0x06 && std.bytes.eq(of(der, v.body), [0x2b, 6, 1, 5, 5, 7, 3, 9]) { return true }
+    }
+    false
+}
+
+priv fn parse_ocsp(src: [u8]) -> Option<Ocsp> {
+    let r = Reader { at: 0, end: src.len }
+    let outer = (tlv(src, mut r)?).body
+    let status_item = tlv(src, mut outer)?
+    if status_item.tag != 0x0a || left_reader(status_item.body) != 1 { return .None }
+    let status = src[status_item.body.at]
+    if outer.at == outer.end { return .Some(Ocsp { status, good: false, this_update: 0, next_update: .None, hash_sha256: true, issuer_name_hash: [], issuer_key_hash: [], serial: [], tbs: [], sig: [], sig_alg: .Ed25519, responder_cert: [] }) }
+    let wrapped = tlv(src, mut outer)?
+    if wrapped.tag != 0xa0 { return .None }
+    let bytes = (tlv(src, mut wrapped.body)?).body
+    let oid = tlv(src, mut bytes)?
+    if oid.tag != 0x06 || !std.bytes.eq(of(src, oid.body), OID_OCSP_BASIC) { return .None }
+    let octet = tlv(src, mut bytes)?
+    if octet.tag != 0x04 { return .None }
+    parse_basic(of(src, octet.body), status)
+}
+
+priv fn parse_basic(src: [u8], status: u8) -> Option<Ocsp> {
+    let r = Reader { at: 0, end: src.len }
+    let seq = (tlv(src, mut r)?).body
+    let tbs_item = tlv(src, mut seq)?
+    let alg_item = tlv(src, mut seq)?
+    let sig_item = tlv(src, mut seq)?
+    if sig_item.tag != 0x03 || left_reader(sig_item.body) < 2 { return .None }
+    let responder_cert: Vec<u8> = []
+    if tlv(src, mut seq) is .Some(extra) && extra.tag == 0xa0 {
+        let extra_body = extra.body
+        let list = (tlv(src, mut extra_body)?).body
+        let list_r = list
+        if tlv(src, mut list_r) is .Some(one) { responder_cert = std.slice.to_vec(of(src, one.whole)) }
+    }
+    let sig_alg = read_sig_alg(src, alg_item)?
+    let data = tbs_item.body
+    if data.at < data.end && src[data.at] == 0xa0 { let _ = tlv(src, mut data)? }
+    let _ = tlv(src, mut data)? // responderID
+    let _ = tlv(src, mut data)? // producedAt
+    let responses = tlv(src, mut data)?
+    if responses.tag != 0x30 { return .None }
+    let responses_body = responses.body
+    let one = tlv(src, mut responses_body)?
+    let fields = one.body
+    let cert_id = (tlv(src, mut fields)?).body
+    let hash_alg = tlv(src, mut cert_id)?
+    let hash_sha256 = oid_is(src, hash_alg, OID_SHA256)
+    if !hash_sha256 && !oid_is(src, hash_alg, OID_SHA1) { return .None }
+    let name_hash = tlv(src, mut cert_id)?
+    let key_hash = tlv(src, mut cert_id)?
+    let serial = tlv(src, mut cert_id)?
+    let cert_status = tlv(src, mut fields)?
+    let good = cert_status.tag == 0x80
+    let this_item = tlv(src, mut fields)?
+    let this_update = ocsp_time(src, this_item)?
+    let next_update: Option<i64> = .None
+    if tlv(src, mut fields) is .Some(n) && n.tag == 0xa0 {
+        let next_body = n.body
+        let inner = tlv(src, mut next_body)?
+        next_update = .Some(ocsp_time(src, inner)?)
+    }
+    .Some(Ocsp {
+        status, good, this_update, next_update, hash_sha256,
+        issuer_name_hash: std.slice.to_vec(of(src, name_hash.body)),
+        issuer_key_hash: std.slice.to_vec(of(src, key_hash.body)),
+        serial: std.slice.to_vec(of(src, serial.body)),
+        tbs: std.slice.to_vec(of(src, tbs_item.whole)),
+        sig: std.slice.to_vec(src[sig_item.body.at + 1..sig_item.body.end]),
+        sig_alg, responder_cert,
+    })
+}
+
+priv fn oid_is(src: [u8], item: Tlv, oid: [u8]) -> bool {
+    if item.tag != 0x30 { return false }
+    let r = item.body
+    let .Some(id) = tlv(src, mut r) else { return false }
+    id.tag == 0x06 && std.bytes.eq(of(src, id.body), oid)
+}
+
+priv fn read_sig_alg(src: [u8], item: Tlv) -> Option<tls.SigAlg> {
+    let r = item.body
+    let oid = tlv(src, mut r)?
+    if oid.tag != 0x06 { return .None }
+    let o = of(src, oid.body)
+    if std.bytes.eq(o, [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 0x0b]) { return .Some(.RsaPkcs1 { hash: .Sha256 }) }
+    if std.bytes.eq(o, [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 0x0c]) { return .Some(.RsaPkcs1 { hash: .Sha384 }) }
+    if std.bytes.eq(o, [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 0x0d]) { return .Some(.RsaPkcs1 { hash: .Sha512 }) }
+    if std.bytes.eq(o, [0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, 2]) { return .Some(.Ecdsa { hash: .Sha256 }) }
+    if std.bytes.eq(o, [0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, 3]) { return .Some(.Ecdsa { hash: .Sha384 }) }
+    if std.bytes.eq(o, [0x2b, 0x65, 0x70]) { return .Some(.Ed25519) }
+    .None
+}
+
+priv fn ocsp_time(src: [u8], item: Tlv) -> Option<i64> {
+    let t = der_time(src, item)
+    if t == 0 { .None } else { .Some(t) }
+}

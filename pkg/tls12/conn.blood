@@ -8,7 +8,7 @@ priv enum Step {
     // TLS 1.3 (RFC 8446 A.1)
     Extensions13, Cert13, Verify13, Fin13
     // TLS 1.2 (RFC 5246 7.3)
-    Cert12, Key12, Done12, Ccs12, Fin12
+    Cert12, Status12, Key12, Done12, Ccs12, Fin12
     Connected
 }
 
@@ -347,6 +347,10 @@ priv fn message(mut c: Conn, mut cl: Client, msg: [u8], last: bool, mut wire: st
         .Verify13 if ty == HS_CERTIFICATE_VERIFY => on_verify13(mut c, msg)?
         .Fin13 if ty == HS_FINISHED => on_finished13(mut c, msg, last, mut wire)?
         .Cert12 if ty == HS_CERTIFICATE => on_certificate(mut c, cl, msg)?
+        .Status12 if ty == HS_CERTIFICATE_STATUS => on_status12(mut c, cl, msg)?
+        .Status12 if ty == HS_KEY_EXCHANGE => { finish_revocation(mut c, cl)?; on_key12(mut c, msg)? }
+        .Status12 if ty == HS_CERTIFICATE_REQUEST && !c.asked_cert => { finish_revocation(mut c, cl)?; on_request12(mut c, msg)?; c.step = .Done12 }
+        .Status12 if ty == HS_HELLO_DONE => { finish_revocation(mut c, cl)?; on_done12(mut c, msg, last, mut wire)? }
         .Key12 if ty == HS_KEY_EXCHANGE => on_key12(mut c, msg)?
         .Done12 if ty == HS_CERTIFICATE_REQUEST && !c.asked_cert => {
             on_request12(mut c, msg)?

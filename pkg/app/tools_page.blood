@@ -18,6 +18,10 @@ priv struct ToolPage {
     file: bool = false
     masks: Vec<str> = []
     waiting: Option<(u32,js.Root)> = .None
+    /// Document that received a secret fill. A new loader is a real navigation.
+    secret_loader: str = ""
+    /// Inputs that received a secret on secret_loader.
+    secret_fields: Vec<base.NodeId> = []
 }
 
 priv fn tool_enter(mut c:Cdp,mut p:web.Page,v:std.json.Value) {
@@ -131,6 +135,9 @@ priv fn tool_step(mut c:Cdp,mut p:web.Page) -> Option<ToolResult> needs { std.ta
         c.tools.replay = script_locator(c,p.host.doc,node)
         p.host.enter(p.top)
     }
+    if name is "screenshot" | "evaluate" && secret_fields_held(mut c,mut p) {
+        return .Some(tool_bad("Screenshot and evaluate stay off while a filled secret field is still on the page."))
+    }
     if name == "screenshot" {
         let s = capture_background(mut p,.Null,j_bool(args,"transparent",false)) ?? fail invalid_arg("Viewport capture failed. Try a smaller window.")
         if s.len() > 8388608 { fail invalid_arg("Screenshot exceeds 8 MiB. Reduce --window-size.") }
@@ -170,9 +177,47 @@ priv fn tool_step(mut c:Cdp,mut p:web.Page) -> Option<ToolResult> needs { std.ta
         if nodes.len() == 0 { fail invalid_arg("No match. Request tree again, check the frame, or use wait.") }
         if nodes.len() > 1 { fail invalid_arg("More than one match. Use a unique ref from find.") }
         tool_action(mut c,mut p,name,args,nodes[0])?
+        if name == "fill" && j_str(c.tools.message,"credential") != "" {
+            secret_field_filled(mut c,nodes[0].node)
+        }
     }
     c.tools.acted = true
     .None
+}
+
+/// A filled secret field still holds a value on the document that received it.
+/// A hash change keeps that document. A new loader, a cleared value, or a
+/// removed field releases screenshot and evaluate. Redaction is separate.
+priv fn secret_fields_held(mut c:Cdp,mut p:web.Page) -> bool {
+    if c.tools.secret_fields.is_empty() { return false }
+    if c.frames.is_empty() || c.frames[0].loader != c.tools.secret_loader {
+        c.tools.secret_fields.clear()
+        c.tools.secret_loader = ""
+        return false
+    }
+    p.host.enter(p.top)
+    let held = false
+    for n in c.tools.secret_fields {
+        if n.ix >= p.host.doc.nodes.len() || !p.host.doc.is_connected(n) { continue }
+        let h = p.open_heap(p.top) ?? return true
+        let value = web.HTMLInputElement_value(p.runtimes[h.ix],n)
+        p.close_heap(h)
+        if value != "" { held = true }
+    }
+    if !held {
+        c.tools.secret_fields.clear()
+        c.tools.secret_loader = ""
+    }
+    held
+}
+
+priv fn secret_field_filled(mut c:Cdp,n:base.NodeId) {
+    if c.frames.is_empty() { return }
+    if c.tools.secret_loader != c.frames[0].loader {
+        c.tools.secret_fields.clear()
+        c.tools.secret_loader = c.frames[0].loader.clone()
+    }
+    if !c.tools.secret_fields.contains(n) { c.tools.secret_fields.push(n) }
 }
 
 priv fn tool_read(mut p:web.Page,name:str,args:std.json.Value) -> str fails { DriverError } {

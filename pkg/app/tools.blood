@@ -140,6 +140,8 @@ priv struct ToolPolicy {
     secret_values: Map<(str,str),str> = Map.new()
     downloads: str = ""
     search: str = "https://duckduckgo.com/?q="
+    /// Startup flag. Page content cannot turn this off.
+    guard: bool = false
 }
 
 priv struct ToolRate { start:u64 = 0, calls:u32 = 0 }
