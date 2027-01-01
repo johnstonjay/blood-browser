@@ -66,7 +66,8 @@ Editing the description does not start another run.
 
 Successful heavy unit-test shards finished in about 3.5 to 7 minutes. The
 workflow splits that pool into 10 shards. Each heavy shard has a 30-minute
-job limit, enough for setup, a 600-second attempt, and one retry. Each test
+job limit. A heavy shard attempt may run for 1200 seconds, because the
+13 GiB cap makes Blood swap and a 600-second attempt timed out. Each test
 has a 120-second limit. Blood prints a test name only when that invocation
 exits. The browser build is killed after 900 seconds and retried once. The
 timeout wrapper writes command output to a file, so a detached child cannot
@@ -115,6 +116,12 @@ The first CI run on `94240c8` passed, including provenance in 7 minutes 59
 seconds. Provenance kept at least 955 MB of RAM available. The browser build
 kept at least 1734 MB available. heavy-2 kept at least 1203 MB available.
 Blood RSS stayed near 13.6 GB, and swap took the rest.
+
+The second capped run, `706384a`, passed every job except heavy-2. That
+shard hit the 600-second limit twice and exited 124. The log was kept. Its
+memory log kept at least 1753 MB of RAM available, with 13745 MB of swap in
+use. The runner stayed up. The shard was still running when the limit killed
+it.
 
 One job builds the portable browser and stores `dist/blood-browser` in the
 Actions cache. The key is the runner OS, `package.lock`, `workspace.blood`,
