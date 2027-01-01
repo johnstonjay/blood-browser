@@ -82,7 +82,7 @@ jobs:
           packaging/ci/install-runner-deps.sh clang lld fonts-liberation binutils
           ./install.sh toolchain
       - name: Build browser
-        run: packaging/ci/retry-timeout.sh 900 packaging/ci/portable-browser-build.sh
+        run: packaging/ci/limit-memory.sh packaging/ci/retry-timeout.sh 900 packaging/ci/portable-browser-build.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -246,6 +246,7 @@ jobs:
         run: |
           set -euo pipefail
           export PATH="$HOME/.blood/bin:$PATH"
+          source packaging/ci/limit-memory.sh
           light_shards=$((MATRIX_JOBS - HEAVY_SHARDS - 2)) # exclude check and inventory
           # Disposable stores avoid widening native batches to compile
           # unselected siblings on runners that only execute one shard.

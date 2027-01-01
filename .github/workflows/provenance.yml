@@ -39,7 +39,7 @@ jobs:
       - name: Build and record provenance
         run: |
           set -euo pipefail
-          packaging/ci/portable-browser-build.sh
+          packaging/ci/limit-memory.sh packaging/ci/portable-browser-build.sh
           test -f dist/toolchain.txt
           {
             echo "commit=$(git rev-parse HEAD)"

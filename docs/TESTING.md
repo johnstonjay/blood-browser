@@ -97,6 +97,19 @@ The first CI run on `e8599ef` passed. heavy-2's memory log peaked at
 RSS. The browser build peaked at 15871 MB of RAM and 5197 MB of swap. The
 workspace check peaked at 6388 MB of RAM and used no swap. Heavy shards
 finished in 4 to 8 minutes, and the browser build finished in 10 minutes.
+The provenance build on that run left 132 MB of RAM available.
+
+The second run, `77973a1`, passed every unit job and the browser build.
+Provenance failed after 48 minutes. Its annotation was: `The hosted runner
+lost communication with the server. Anything in your workflow that
+terminates the runner process, starves it for CPU/Memory, or blocks its
+network access can cause this error.` The build step never finished, and
+the memory log was not uploaded.
+
+`BLOOD_JOBS=1` did not remove the peak: heavy-2 still reached 15126508 KB
+RSS and took 712 seconds locally. Unit jobs and builds now run in a 13 GiB
+memory cgroup. Locally, heavy-2 under that cap passed in 390 seconds, peak
+RSS was 13598940 KB, and at least 1850 MB of RAM stayed available.
 
 One job builds the portable browser and stores `dist/blood-browser` in the
 Actions cache. The key is the runner OS, `package.lock`, `workspace.blood`,
