@@ -60,7 +60,7 @@ dump_stacks() {
         # /proc/pid/stack is mode 0400 and owned so that a plain readability
         # test passes, then the read is denied. Try the read, then sudo.
         if ! cat "$task"/stack 2>/dev/null; then
-          sudo -n cat "$task"/stack 2>/dev/null || echo "  stack unavailable"
+          timeout 1 sudo -n cat "$task"/stack 2>/dev/null || echo "  stack unavailable"
         fi
       done
     done
@@ -85,6 +85,26 @@ reap() {
   return 137
 }
 
+# A dump must not hold the wrapper past the kill. Blood can have many threads,
+# and a stuck stack read would otherwise run until GitHub cancels the job.
+bounded_dump() {
+  local reason=$1
+  local group=$2
+  local dump_pid dump_start
+  dump_stacks "$reason" "$group" &
+  dump_pid=$!
+  dump_start=$(date +%s)
+  while kill -0 "$dump_pid" 2>/dev/null; do
+    if (( $(date +%s) - dump_start >= 20 )); then
+      echo "stack dump timed out"
+      kill -KILL "$dump_pid" 2>/dev/null || true
+      break
+    fi
+    sleep 1
+  done
+  wait "$dump_pid" 2>/dev/null || true
+}
+
 while (( attempt <= 2 )); do
   echo "attempt $attempt of 2, limit ${seconds}s: $*"
   : > "$log"
@@ -100,6 +120,13 @@ while (( attempt <= 2 )); do
   dumped=0
   timed_out=0
   deadline=$((seconds + 15))
+  # Kill even if the heartbeat loop is stuck in a dump or a log write.
+  (
+    sleep "$((deadline + 5))"
+    echo "watchdog killing process group $pid"
+    kill -KILL -- "-$pid" 2>/dev/null || true
+  ) &
+  watchdog=$!
   while kill -0 "$pid" 2>/dev/null; do
     sleep 1
     elapsed=$(( $(date +%s) - start ))
@@ -108,14 +135,14 @@ while (( attempt <= 2 )); do
     if (( dumped == 0 && elapsed >= seconds - 2 )); then
       echo "limit ${seconds}s is close, dumping stacks before the kill"
       echo "current test: $(current_test)"
-      dump_stacks "limit ${seconds}s" "$pid"
+      bounded_dump "limit ${seconds}s" "$pid"
       dumped=1
     fi
     if (( elapsed >= deadline )); then
       echo "deadline exceeded after ${elapsed}s, killing process group $pid"
       echo "current test: $(current_test)"
       if (( dumped == 0 )); then
-        dump_stacks "deadline ${elapsed}s" "$pid"
+        bounded_dump "deadline ${elapsed}s" "$pid"
         dumped=1
       fi
       kill_group "$pid"
@@ -129,15 +156,17 @@ while (( attempt <= 2 )); do
   done
   reap "$pid"
   status=$?
+  kill -KILL "$watchdog" 2>/dev/null || true
+  wait "$watchdog" 2>/dev/null || true
   kill -KILL "$tailpid" 2>/dev/null || true
-  wait "$tailpid" 2>/dev/null || true
+  reap "$tailpid" || true
   kill_group "$pid"
   if (( timed_out == 0 && (status == 124 || status == 137) )); then
     timed_out=1
     echo "timeout exit $status"
     echo "current test: $(current_test)"
     if (( dumped == 0 )); then
-      dump_stacks "timeout exit $status" "$pid"
+      bounded_dump "timeout exit $status" "$pid"
     fi
   fi
   set -e

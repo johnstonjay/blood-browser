@@ -73,7 +73,9 @@ the process exits, even on a pseudo-terminal, so the wrapper prints the lane
 name first and a heartbeat every 30 seconds. The heartbeat says Blood has not
 printed a test name until that invocation exits. At the 600-second limit the
 wrapper dumps the live process group, thread wait channels, and the shard's
-test list, then kills the group. A timeout is not retried. An ordinary
+test list, then kills the group. The dump is capped at 20 seconds, and a
+watchdog kills the group if the wrapper itself stops making progress. A
+timeout is not retried. An ordinary
 failure is retried once. The dump is uploaded with `if: always()`. The job
 limit is 25 minutes, above the wrapper limit and under 30, so the wrapper
 fails first and GitHub keeps the log. A per-test probe is not used: a cold
