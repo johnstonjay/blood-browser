@@ -92,6 +92,12 @@ none were removed. Security, sandbox, credential-redaction, secret-field
 screenshot and evaluate gating, and TLS tests were left in place. With
 `BLOOD_JOBS=2`, heavy-1 passed locally in 308 seconds.
 
+The first CI run on `e8599ef` passed. heavy-2's memory log peaked at
+15822 MB of RAM in use and 10292 MB of swap, with `blood` at 15315400 KB
+RSS. The browser build peaked at 15871 MB of RAM and 5197 MB of swap. The
+workspace check peaked at 6388 MB of RAM and used no swap. Heavy shards
+finished in 4 to 8 minutes, and the browser build finished in 10 minutes.
+
 One job builds the portable browser and stores `dist/blood-browser` in the
 Actions cache. The key is the runner OS, `package.lock`, `workspace.blood`,
 and the commit. Integration downloads that artifact and does not rebuild. It also runs
