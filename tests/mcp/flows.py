@@ -131,11 +131,11 @@ async def run(base,directory,mode):
         assert 'Welcome' in await call('markdown')
         excerpt=await call('markdown',offset=12,limit=9)
         assert not any(PASS[i:i+7] in excerpt for i in range(len(PASS)-6))
-        await call('screenshot',fail=True)
+        await call('screenshot')
         await call('fill',selector='#pw',secret='NOT_GRANTED',fail=True)
         assert 'account' in await call('cookies')
         await call('click',ref=ref,fail=True)
-        await call('evaluate',expression='document.body.innerText',fail=True)
+        await call('evaluate',expression='document.body.innerText')
         assert seen==set(schemas),set(schemas)-seen
         print(len(seen),'tools passed',flush=True)
 

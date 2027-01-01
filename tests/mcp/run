@@ -12,6 +12,7 @@ timeout 70 python3 tests/mcp/transport.py "$BIN"
 timeout 35 out/mcp-python/bin/python tests/mcp/python_http.py "$BIN"
 timeout 20 python3 tests/mcp/rpc.py "$BIN"
 timeout 80 out/mcp-python/bin/python tests/mcp/flows.py "$BIN"
+timeout 40 out/mcp-python/bin/python tests/mcp/secret_capture.py "$BIN"
 timeout 25 tests/mcp/node_modules/.bin/mcp-inspector --cli "$BIN" mcp --method tools/list >out/mcp-inspector-list.json
 timeout 25 tests/mcp/node_modules/.bin/mcp-inspector --cli "$BIN" mcp --method tools/call --tool-name evaluate --tool-arg 'expression=6*7' >out/mcp-inspector-call.json
 python3 - <<'PY'
