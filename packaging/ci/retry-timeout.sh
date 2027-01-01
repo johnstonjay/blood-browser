@@ -14,15 +14,23 @@ while (( attempt <= 2 )); do
   : > "$log"
   set +e
   # Own session so a timeout can kill the compiler and any test process it started.
-  setsid -w timeout --signal=TERM --kill-after=30 "$seconds" "$@" >"$log" 2>&1 &
+  setsid -w timeout --signal=TERM --kill-after=5 "$seconds" "$@" >"$log" 2>&1 &
   pid=$!
   tail -n +1 -f --pid="$pid" "$log" &
   tailpid=$!
   start=$(date +%s)
   next=30
+  # timeout should stop the command. If it does not, kill the session anyway
+  # so the job fails with this log instead of running until GitHub cancels it.
+  deadline=$((seconds + 15))
   while kill -0 "$pid" 2>/dev/null; do
     sleep 1
     elapsed=$(( $(date +%s) - start ))
+    if (( elapsed >= deadline )); then
+      echo "deadline exceeded after ${elapsed}s, killing process group $pid"
+      kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true
+      break
+    fi
     if (( elapsed >= next )) && kill -0 "$pid" 2>/dev/null; then
       echo "still running after ${elapsed}s"
       next=$((next + 30))
@@ -30,12 +38,9 @@ while (( attempt <= 2 )); do
   done
   wait "$pid"
   status=$?
+  kill -KILL "$tailpid" 2>/dev/null || true
   wait "$tailpid" || true
-  if (( status == 124 || status == 137 )); then
-    kill -TERM -- "-$pid" 2>/dev/null || true
-    sleep 1
-    kill -KILL -- "-$pid" 2>/dev/null || true
-  fi
+  kill -KILL -- "-$pid" 2>/dev/null || true
   set -e
   if (( status == 0 )); then
     rm -f "$log"

@@ -70,8 +70,9 @@ job limit, enough for setup, a 600-second attempt, and one retry. Each test
 body has a 120-second limit. The slowest test in the full suite is about 10
 seconds, so that limit is for a hang, not for a slow pass. Blood holds shard
 output until the process exits, so the shard wrapper prints the lane name
-first and a heartbeat every 30 seconds. A timeout kills that process group
-and prints the tail. The browser build is killed after 900 seconds and
+first and a heartbeat every 30 seconds. If the command is still running 15
+seconds after its limit, the wrapper kills that process group and prints
+the tail. The browser build is killed after 900 seconds and
 retried once. Light shards stay at 2.
 
 On 1 Jan 2027, after `4052a08`, every shard passed locally: heavy shards in
