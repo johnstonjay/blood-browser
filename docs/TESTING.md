@@ -64,24 +64,35 @@ Pull request jobs run on `ubuntu-24.04`. This fork has no Jog runners.
 A pull request starts those jobs when it is opened, reopened, or synchronized.
 Editing the description does not start another run.
 
-Successful heavy unit-test shards finished in about 3.5 to 7 minutes. The
-workflow splits that pool into 10 shards. Each heavy shard has a 30-minute
-job limit. A heavy shard attempt may run for 1200 seconds, because the
-13 GiB cap makes Blood swap and a 600-second attempt timed out. Each test
+The workflow splits the browser-heavy tests into 10 shards. Each heavy shard
+has a 30-minute job limit. A heavy shard attempt may run for 1200 seconds.
+The browser build is killed after 900 seconds and retried once. Each test
 has a 120-second limit. Blood prints a test name only when that invocation
-exits. The browser build is killed after 900 seconds and retried once. The
-timeout wrapper writes command output to a file, so a detached child cannot
-keep the job open until GitHub cancels it. Light shards stay at 2.
+exits. The timeout wrapper writes command output to a file, so a detached
+child cannot keep the job open until GitHub cancels it. Light shards stay
+at 2.
 
-Cancelled heavy shards and a browser build kept no log. The check-run
-annotation on those jobs was the job time limit, not a runner shutdown
-message. A provenance build on the same runner image reported that the
-hosted runner lost communication with the server. A successful unit job
-logged 15 GiB of RAM and 26 GiB of swap already enabled. The compiler peak
-is about 17 GB, so the job depends on that swap. CI sets `BLOOD_JOBS=2` for
-the browser build, the unit jobs, and provenance. Each of those jobs also
-appends `free -m` and the largest processes to `memory-log.txt` every 30
-seconds and uploads that file with `if: always()`.
+`ubuntu-24.04` runners have about 16 GB of RAM. Compiling one native test
+peaks at about 15 GB. Locally, `app.native sliders and checkboxes don't show
+the page's border` reached 15184884 KB RSS, and the whole heavy-2 shard
+peaked at 15170640 KB. The shard peak is that compile, not a leak across
+tests. On an uncapped run, every heavy shard peaked near 15 GB and left
+about 100 MB of RAM available. A provenance build that did that lost
+communication with the server, and the cancelled jobs kept no log.
+
+CI therefore runs Blood in a 13 GiB memory cgroup. The cap leaves RAM for
+the runner, and the runner's swap holds the rest of the compile. CI also
+sets `BLOOD_JOBS=2` for the browser build, the unit jobs, and provenance.
+`BLOOD_JOBS=1` did not remove the peak: heavy-2 still reached 15126508 KB
+RSS. Each of those jobs appends `free -m` and the largest processes to
+`memory-log.txt` every 30 seconds and uploads that file with `if: always()`.
+
+The 1200-second heavy-shard limit is there because a capped shard swaps and
+can pass 600 seconds. On `706384a`, heavy-2 hit the 600-second limit twice
+and exited 124, while its memory log kept at least 1753 MB of RAM available.
+On `352f739`, with the 1200-second limit, every check passed. heavy-2
+finished in 13 minutes 8 seconds. Every heavy shard still used swap, from
+8155 MB to 13124 MB, and kept at least 1182 MB of RAM available.
 
 On 1 Jan 2027, after `4052a08`, every shard passed locally: heavy shards in
 164 to 256 seconds, light shards in 79 to 90 seconds, 3325 tests. The
@@ -90,38 +101,7 @@ stay within cached native modules` at 10102 ms. `app.a preload with nothing
 to run makes its named world only when it is to run at once` passed six
 times; its body was 4 ms. No test body was an exact duplicate of another, so
 none were removed. Security, sandbox, credential-redaction, secret-field
-screenshot and evaluate gating, and TLS tests were left in place. With
-`BLOOD_JOBS=2`, heavy-1 passed locally in 308 seconds.
-
-The first CI run on `e8599ef` passed. heavy-2's memory log peaked at
-15822 MB of RAM in use and 10292 MB of swap, with `blood` at 15315400 KB
-RSS. The browser build peaked at 15871 MB of RAM and 5197 MB of swap. The
-workspace check peaked at 6388 MB of RAM and used no swap. Heavy shards
-finished in 4 to 8 minutes, and the browser build finished in 10 minutes.
-The provenance build on that run left 132 MB of RAM available.
-
-The second run, `77973a1`, passed every unit job and the browser build.
-Provenance failed after 48 minutes. Its annotation was: `The hosted runner
-lost communication with the server. Anything in your workflow that
-terminates the runner process, starves it for CPU/Memory, or blocks its
-network access can cause this error.` The build step never finished, and
-the memory log was not uploaded.
-
-`BLOOD_JOBS=1` did not remove the peak: heavy-2 still reached 15126508 KB
-RSS and took 712 seconds locally. Unit jobs and builds now run in a 13 GiB
-memory cgroup. Locally, heavy-2 under that cap passed in 390 seconds, peak
-RSS was 13598940 KB, and at least 1850 MB of RAM stayed available.
-
-The first CI run on `94240c8` passed, including provenance in 7 minutes 59
-seconds. Provenance kept at least 955 MB of RAM available. The browser build
-kept at least 1734 MB available. heavy-2 kept at least 1203 MB available.
-Blood RSS stayed near 13.6 GB, and swap took the rest.
-
-The second capped run, `706384a`, passed every job except heavy-2. That
-shard hit the 600-second limit twice and exited 124. The log was kept. Its
-memory log kept at least 1753 MB of RAM available, with 13745 MB of swap in
-use. The runner stayed up. The shard was still running when the limit killed
-it.
+screenshot and evaluate gating, and TLS tests were left in place.
 
 One job builds the portable browser and stores `dist/blood-browser` in the
 Actions cache. The key is the runner OS, `package.lock`, `workspace.blood`,
