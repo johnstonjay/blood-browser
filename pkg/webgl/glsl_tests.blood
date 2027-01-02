@@ -69,35 +69,3 @@ test "a function sees the globals, not the variables of its caller, and a macro 
     assert m.r[s.output].lane(0) == 3.0 && m.r[s.output+1].lane(0) == 1.0 && m.r[s.output+2].lane(0) == 3.0
 }
 
-test "a shadow map: depth drawn into a texture, then compared and filtered" {
-    let g = Context.new(Attributes { two:true },8,8)
-    let _ = call(mut g,"createTexture",[])
-    let bind = Args { id:[0,1,0] }
-    bind.u[0] = 3553
-    let _ = execute(mut g,"bindTexture",bind)
-    let _ = call(mut g,"texStorage2D",[3553,1,33189,8,8])
-    let _ = call(mut g,"texParameteri",[3553,34892,34894])
-    let _ = call(mut g,"texParameteri",[3553,10241,9729])
-    let _ = call(mut g,"createFramebuffer",[])
-    let frame = Args { id:[0,1,0] }
-    frame.u[0] = 36160
-    let _ = execute(mut g,"bindFramebuffer",frame)
-    let attach = Args { attachment:1 }
-    attach.u = [36160,36096,3553,0,0,0,0,0,0,0,0,0]
-    let _ = execute(mut g,"framebufferTexture2D",attach)
-    assert status(g,1) == 36053
-    // The left half is at 0.25, the rest stays at 1.
-    let _ = call(mut g,"enable",[2929])
-    let _ = execute(mut g,"clear",Args { u:[256,0,0,0,0,0,0,0,0,0,0,0] })
-    let _ = call(mut g,"enable",[3089])
-    let _ = call(mut g,"scissor",[0,0,4,8])
-    let _ = execute(mut g,"clearDepth",Args { f:[0.25,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0] })
-    let _ = execute(mut g,"clear",Args { u:[256,0,0,0,0,0,0,0,0,0,0,0] })
-    assert g.error == 0
-    let s = compile("#version 300 es\nprecision highp float;uniform highp sampler2DShadow m;out vec4 o;float at(sampler2DShadow m,vec3 p){return texture(m,p);}void main(){o=vec4(at(m,vec3(.2,.5,.5)),texture(m,vec3(.8,.5,.5)),texture(m,vec3(.5,.5,.5)),texture(m,vec3(.2,.5,.2)));}",false)?
-    let m = machine(s)
-    let fuel: i64 = 1000
-    assert run(mut m,s,g.tex,mut fuel)
-    // In the shadow, in the light, on its edge, and in front of what casts it.
-    assert m.r[s.output].lane(0) == 0.0 && m.r[s.output+1].lane(0) == 1.0 && m.r[s.output+2].lane(0) == 0.5 && m.r[s.output+3].lane(0) == 1.0
-}

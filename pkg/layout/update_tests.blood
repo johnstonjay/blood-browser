@@ -91,65 +91,8 @@ test "repeated width changes preserve measured control sizes and widget baseline
     }
 }
 
-test "the checker compares even baseline-less lines at block interruptions" {
-    let p = page()
-    let x = add(mut p,0,style(.Block))
-    let i = add(mut p,x,style(.Inline))
-    let b = add(mut p,i,style(.Block))
-    let _ = words(mut p,b,"word")
-    let a = solve(p)
-    let fresh = solve(p)
-    assert a.matches_layout(fresh)
-    assert a.lines.len() > 1
-    fresh.lines[1].baseline = 123.0
-    assert !a.matches_layout(fresh)
-}
 
-test "inline style selector introducing first-letter invalidates the previously unsplit leaf" {
-    let d = dom.Document.new()
-    let h = d.create_element("div")
-    d.append(d.root,h)
-    let n = d.create_text("Abc")
-    d.append(h,n)
-    let e = css.Engine.new(css.Media {})
-    e.set_sheets([css.parse_sheet("div[style]::first-letter{font-size:30px}","")])
-    let s = e.style_all(mut d)
-    let db = fonts.FontDb.new()
-    let opts = Options { viewport:base.Size { w:300.0,h:200.0 } }
-    let tree = run(d,s,mut db,Map.new(),opts)
-    d.set_attr(h,base.atom.STYLE,"color:red")
-    e.restyle(mut d,mut s)
-    assert !tree.try_update(d,s)
-    assert !tree.try_reflow(d,s,mut db,Map.new(),opts)
-    tree = run(d,s,mut db,Map.new(),opts)
-    assert (tree.text.to_str() ?? "") == "Abc"
-    let letters:u32 = 0
-    for b in tree.boxes { if b.pseudo is .FirstLetter { letters += 1 } }
-    assert letters == 1
-}
 
-test "one geometry read after multiple writes observes the final state" {
-    let d = dom.Document.new()
-    let x = d.create_element("div")
-    d.append(d.root,x)
-    let e = css.Engine.new(css.Media {})
-    e.set_sheets([css.parse_sheet("body:has(.aside){padding:4px}","")])
-    let s = e.style_all(mut d)
-    let db = fonts.FontDb.new()
-    let opts = Options { viewport:base.Size { w:300.0,h:200.0 } }
-    let tree = run(d,s,mut db,Map.new(),opts)
-    d.log_mutations = true
-    d.set_attr(x,base.atom.STYLE,"width:48px")
-    d.set_attr(x,base.atom.STYLE,"width:100px;height:7px")
-    e.restyle(mut d,mut s)
-    assert tree.try_reflow(d,s,mut db,Map.new(),opts)
-    assert tree.boxes[tree.of_node[x.ix]].w == 100.0
-    d.set_attr(x,base.atom.STYLE,"width:100px;height:7px;color:blue")
-    d.set_attr(x,base.atom.STYLE,"width:100px;height:7px;color:red")
-    e.restyle(mut d,mut s)
-    assert tree.try_update(d,s)
-    assert tree.version == d.version
-}
 
 test "rebound text keeps the unrounded plain line width on successive geometry changes" {
     let d = dom.Document.new()

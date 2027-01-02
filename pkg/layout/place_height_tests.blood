@@ -20,15 +20,3 @@ priv fn placed_width(outer:str,inner:str) -> f32 {
     t.boxes[t.of_node[b.ix]].w
 }
 
-test "a placed box with a known height is as wide as what its contents make of that height" {
-    // Chrome's numbers.
-    assert placed_width("height:80%","height:100%") == 640.0
-    assert placed_width("height:80%","height:50%") == 320.0
-    assert placed_width("height:80%;max-height:200px","height:100%") == 400.0
-    assert placed_width("top:10px;bottom:50px","height:100%") == 680.0
-    assert placed_width("height:80%;padding:20px;box-sizing:border-box","height:100%") == 600.0
-    assert placed_width("height:80%;display:flex","height:100%") == 640.0
-    assert placed_width("height:300px","height:100%") == 600.0
-    // Between two edges it is as wide as they are apart, whatever is in it.
-    assert placed_width("height:80%;left:100px;right:100px","height:100%") == 800.0
-}

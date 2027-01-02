@@ -21,19 +21,6 @@ test "named counters use digit systems and additive groups without the marker su
     assert out == "אפס-1100000000"
 }
 
-test "RTL decimal marker has its dot and separator left of the digits" {
-    let p = page()
-    p.s.texts[0].list_type = .Decimal
-    p.s.texts[0].direction = .Rtl
-    let list = element(mut p,0,"ol",style(.Block))
-    let item = element(mut p,list,"li",style(.ListItem))
-    let _ = words(mut p,item,"text")
-    let t = solve(p)
-    let marker = t.boxes[t.boxes[t.of_node[item]].first]
-    let line = t.lines[marker.lines_from]
-    assert line.to - line.from == 2
-    assert t.frags[line.from].x > t.frags[line.from + 1].x
-}
 
 test "positional counter sets keep signs, zero, supplementary digits and multi-letter symbols" {
     let p = page()

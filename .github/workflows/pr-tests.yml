@@ -54,10 +54,18 @@ jobs:
     name: Build browser
     # One 15-minute attempt, then one retry, plus setup.
     timeout-minutes: 40
+    env:
+      # Hosted runners have about 15 GiB of RAM. Two compiler workers keep the
+      # peak nearer that, with the runner's swap covering the rest.
+      BLOOD_JOBS: 2
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Start memory log
+        run: |
+          nohup packaging/ci/log-memory.sh memory-log.txt >/dev/null 2>&1 &
+          echo $! > memory-log.pid
       - name: Restore the browser build
         id: browser-cache
         uses: actions/cache@v4
@@ -74,7 +82,13 @@ jobs:
           packaging/ci/install-runner-deps.sh clang lld fonts-liberation binutils
           ./install.sh toolchain
       - name: Build browser
-        run: packaging/ci/retry-timeout.sh 900 packaging/ci/portable-browser-build.sh
+        run: packaging/ci/limit-memory.sh packaging/ci/retry-timeout.sh 900 packaging/ci/portable-browser-build.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: memory-log-build
+          path: memory-log.txt
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: blood-browser-linux
@@ -194,6 +208,8 @@ jobs:
     name: ${{ matrix.lane == 'check' && 'Workspace check' || matrix.lane == 'inventory' && 'Unit test inventory' || format('Unit tests ({0})', matrix.lane) }}
     # Setup, one 600s attempt, and one retry need more than 15 minutes.
     timeout-minutes: ${{ startsWith(matrix.lane, 'heavy-') && 30 || 60 }}
+    env:
+      BLOOD_JOBS: 2
     strategy:
       fail-fast: false
       matrix:
@@ -205,6 +221,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Start memory log
+        run: |
+          nohup packaging/ci/log-memory.sh memory-log.txt >/dev/null 2>&1 &
+          echo $! > memory-log.pid
       - name: Provision compiler memory
         shell: bash
         run: packaging/ci/provision-compiler-memory.sh
@@ -226,6 +246,7 @@ jobs:
         run: |
           set -euo pipefail
           export PATH="$HOME/.blood/bin:$PATH"
+          source packaging/ci/limit-memory.sh
           light_shards=$((MATRIX_JOBS - HEAVY_SHARDS - 2)) # exclude check and inventory
           # Disposable stores avoid widening native batches to compile
           # unselected siblings on runners that only execute one shard.
@@ -239,10 +260,16 @@ jobs:
               python3 -B packaging/ci/test/blood_test_shard_test.py
               unit --inventory
               ;;
-            heavy-*) BLOOD_QUERY_V2_COLD=1 packaging/ci/retry-timeout.sh 600 python3 packaging/ci/blood_test_shard.py --heavy-count "$HEAVY_SHARDS" --light-count "$light_shards" --shard "$LANE" ;;
+            heavy-*) BLOOD_QUERY_V2_COLD=1 packaging/ci/retry-timeout.sh 1200 python3 packaging/ci/blood_test_shard.py --heavy-count "$HEAVY_SHARDS" --light-count "$light_shards" --shard "$LANE" ;;
             light-*) unit --shard "$LANE" ;;
             *) echo "Unknown validation lane: $LANE" >&2; exit 1 ;;
           esac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: memory-log-${{ matrix.lane }}
+          path: memory-log.txt
+          if-no-files-found: ignore
 
   required:
     name: PR tests

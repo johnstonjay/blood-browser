@@ -13,11 +13,17 @@ jobs:
   provenance:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    env:
+      BLOOD_JOBS: 2
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Start memory log
+        run: |
+          nohup packaging/ci/log-memory.sh memory-log.txt >/dev/null 2>&1 &
+          echo $! > memory-log.pid
       - name: Confirm the pull request head
         run: |
           set -euo pipefail
@@ -33,13 +39,19 @@ jobs:
       - name: Build and record provenance
         run: |
           set -euo pipefail
-          packaging/ci/portable-browser-build.sh
+          packaging/ci/limit-memory.sh packaging/ci/portable-browser-build.sh
           test -f dist/toolchain.txt
           {
             echo "commit=$(git rev-parse HEAD)"
             echo "toolchain=$(cat dist/toolchain.txt)"
             echo "sha256=$(sha256sum ./dist/blood-browser | awk '{print $1}')"
           } | tee provenance.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: memory-log-provenance
+          path: memory-log.txt
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: blood-browser-provenance
