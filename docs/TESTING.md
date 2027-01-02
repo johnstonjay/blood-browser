@@ -108,9 +108,14 @@ crash tests stayed.
 Removing those tests did not remove the compile peak. After the cut, one
 remaining native test, `app.sandbox without allow-scripts suppresses child
 code without disabling the parent`, reached 15076796 KB RSS. The heavy-2
-shard reached 15197692 KB and passed locally in 379 seconds. The 13 GiB cap
-and the 1200-second limit stay, because one native compile still needs about
-15 GB.
+shard reached 15197692 KB and passed locally in 379 seconds. Before the cut,
+the same shard peaked at 15170640 KB. The 13 GiB cap and the 1200-second
+limit stay, because one native compile still needs about 15 GB.
+
+The first CI run after the cut, `91379ba`, passed. Heavy shards finished in
+5 minutes 27 seconds to 13 minutes 53 seconds. Under the cap, every heavy
+shard still peaked near 13.6 GB RSS and used 7827 MB to 13328 MB of swap.
+Each kept at least 1153 MB of RAM available.
 
 On 1 Jan 2027, after `4052a08`, every shard passed locally: heavy shards in
 164 to 256 seconds, light shards in 79 to 90 seconds, 3325 tests. The
