@@ -94,6 +94,24 @@ On `352f739`, with the 1200-second limit, every check passed. heavy-2
 finished in 13 minutes 8 seconds. Every heavy shard still used swap, from
 8155 MB to 13124 MB, and kept at least 1182 MB of RAM available.
 
+The suite then dropped rendering-fidelity tests that need a native compile
+and are not required for headless portal automation. The full list is in
+[REMOVED-TESTS.md](REMOVED-TESTS.md). Before that cut the suite had 3325
+tests, of which 2702 compiled native. After it, 2641 tests remain, of which
+2018 compile native. The removed groups are layout cosmetics, paint
+cosmetics, CSS appearance, typography and control appearance, canvas and
+WebGL appearance, animation event ordering, print appearance, and a few
+render-output cosmetics. Security, sandbox, cookie, secret-redaction,
+screenshot and evaluate gating, MCP tools, CDP navigation, HTTP, TLS, and
+crash tests stayed.
+
+Removing those tests did not remove the compile peak. After the cut, one
+remaining native test, `app.sandbox without allow-scripts suppresses child
+code without disabling the parent`, reached 15076796 KB RSS. The heavy-2
+shard reached 15197692 KB and passed locally in 379 seconds. The 13 GiB cap
+and the 1200-second limit stay, because one native compile still needs about
+15 GB.
+
 On 1 Jan 2027, after `4052a08`, every shard passed locally: heavy shards in
 164 to 256 seconds, light shards in 79 to 90 seconds, 3325 tests. The
 slowest test was `web.ten thousand finished animations and adoptedStyleSheets

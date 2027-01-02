@@ -334,29 +334,6 @@ test "nested filter halos share a budget and popping returns it" {
     assert at(c.pixels(), 0, 0) == (255, 0, 0, 255)
 }
 
-test "a very wide blur of a turned box matches the full computation and takes no time" {
-    // sigma 60 both ways: at full size, and small and scaled up.
-    let turned = base.Affine { a: 0.8, b: 0.6, c: -0.6, d: 0.8, e: 100.0, f: 20.0 }
-    let c = Canvas.new(200, 200)
-    c.concat(turned)
-    let p = boxed(10.0, 10.0, 120.0, 90.0)
-    let full = c.shadow_mask(p, 60.0)
-    blur_mask(mut full, 60.0)
-    let quick = c.wide_shadow(p, 60.0)
-    assert quick.w == 200 && quick.h == 200
-    for i in 0i32..400 {
-        let x = i % 20 * 10
-        let y = i / 20 * 10
-        let at = (y - full.y).to_u64() * full.w.to_u64() + (x - full.x).to_u64()
-        let a = full.a[at].to_i32()
-        let b = quick.a[y.to_u64() * 200 + x.to_u64()].to_i32()
-        assert (a - b).abs() <= 2
-    }
-    let start = std.perf.now_ns()
-    c.concat(base.Affine { a: 1.0e9, b: 0.0, c: 0.0, d: 1.0e9, e: 0.0, f: 0.0 })
-    for _ in 0..20 { c.shadow(p, 500.0, base.BLACK) }
-    assert std.perf.now_ns() - start < 5_000_000_000
-}
 
 test "a colour matrix gives the same whether empty pixels come in long runs or not" {
     let ms: [[f32; 20]; 3] = [

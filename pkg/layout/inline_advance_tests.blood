@@ -1,17 +1,5 @@
 namespace layout
 
-test "separate inline elements advance to the next layout unit without rounding each glyph" {
-    let p = page()
-    let root = add(mut p,0,style(.Block))
-    let a = add(mut p,root,style(.Inline))
-    let _ = words(mut p,a,"last")
-    let b = add(mut p,root,style(.Inline))
-    let _ = words(mut p,b,"last")
-    let end = add(mut p,root,style(.Inline))
-    let _ = words(mut p,end,"last")
-    let t = solve(p)
-    assert rect(t,b).x == 24.90625 && rect(t,end).x == 49.8125
-}
 
 test "adjacent shaping runs do not acquire a fraction of padding at every font change" {
     let a = Item { k:.Text,box:1,from:0,to:2,tx:1 }

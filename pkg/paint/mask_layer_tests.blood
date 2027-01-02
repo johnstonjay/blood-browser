@@ -21,15 +21,4 @@ priv fn red_at(b: raster.Bitmap, x: u32, y: u32) -> bool { pixel(b, x, y).g < 40
 /// The first layer is the left half, the second the upper half.
 priv const HALVES: str = "mask:linear-gradient(#000 0 0) 0 0/50% 100% no-repeat,linear-gradient(#000 0 0) 0 0/100% 50% no-repeat;mask-composite:"
 
-test "mask layers are added, taken away, intersected or excluded" {
-    // Upper left, upper right, lower left, lower right.
-    for x in [("add", true, true, true, false), ("subtract", false, false, true, false), ("intersect", true, false, false, false), ("exclude", false, true, true, false)] {
-        let b = drawn("$HALVES${x.0}")
-        assert red_at(b, 10, 10) == x.1 && red_at(b, 30, 10) == x.2 && red_at(b, 10, 30) == x.3 && red_at(b, 30, 30) == x.4
-    }
-}
 
-test "a gradient border: the padding is masked away" {
-    let b = drawn("box-sizing:border-box;padding:4px;mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude")
-    assert red_at(b, 1, 20) && red_at(b, 20, 38) && !red_at(b, 20, 20) && !red_at(b, 5, 5)
-}

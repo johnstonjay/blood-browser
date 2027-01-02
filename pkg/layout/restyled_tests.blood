@@ -70,32 +70,3 @@ test "boxes kept across a change of style are those of a new layout" (seed: u64)
     }
 }
 
-test "an animation frame keeps the boxes unless it moves the edge of what scrolls" {
-    let d = dom.Document.new()
-    let port = d.create_element("div")
-    let a = d.create_element("div")
-    let t = d.create_text("item")
-    d.append(d.root, port)
-    d.append(port, a)
-    d.append(a, t)
-    d.set_attr(port, base.atom.STYLE, "overflow:hidden;width:100px;height:50px")
-    let e = css.Engine.new(css.Media {})
-    let s = e.style_all(mut d)
-    d.log_mutations = true
-    let db = fonts.FontDb.new()
-    let opts = Options { viewport: base.Size { w: 300.0, h: 200.0 } }
-    let kept: Vec<bool> = []
-    let tree = run(d, s, mut db, Map.new(), opts)
-    for text in ["opacity:0.5", "transform:scale(0.5)", "transform:scale(0.75);color:red", "transform:translateX(20px)", "transform:translateX(-20px)", "transform:none", "width:20px"] {
-        let was = s.of_node.clone()
-        let pseudos = s.pseudos.clone()
-        d.set_attr(a, base.atom.STYLE, text)
-        e.restyle(mut d, mut s)
-        let ok = tree.try_styles(d, s, was, pseudos)
-        kept.push(ok)
-        let fresh = run(d, s, mut db, Map.new(), opts)
-        if ok { assert tree.matches_layout(fresh) }
-        tree = move fresh
-    }
-    assert kept == [true, false, true, false, false, false, false]
-}

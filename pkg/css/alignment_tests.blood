@@ -24,18 +24,3 @@ test "alignment grammar distinguishes items, self and content positions" {
     assert !d.set("align-self", "flow-end unsafe", false)
 }
 
-test "legacy flex positions keep their spelling until computed" {
-    let text = "place-content:safe flex-start safe flow-start; align-items:flow-end; justify-self:flex-end"
-    assert Decls.parse(text).get("place-content") == "safe flex-start safe flow-start"
-    let d = dom.Document.new()
-    let x = d.create_element("div")
-    d.append(d.root, x)
-    d.set_attr(x, base.atom.STYLE, text)
-    let e = Engine.new(Media {})
-    let s = e.style_all(mut d)
-    assert computed_text(s,x,.None,"place-content") == "safe flow-start"
-    assert computed_text(s,x,.None,"justify-self") == "flow-end"
-    let b = s.pool[s.of_node[x.ix]]
-    assert b.align_content is .FlexStart && b.justify_content is .FlexStart
-    assert b.align_items is .FlexEnd && b.justify_self is .FlexEnd
-}

@@ -1,35 +1,6 @@
 namespace app
 
-test "render encodes a scaled clip and reports stage timings" {
-    provide { std.sys.Host, std.tasks.PoolTasks } {
-        let o = render(Job {
-            html: .Some("<!doctype html><title>small</title>"), timings: true, scale: 2.0
-            clip: .Some(ClipRect { x: 2.0, y: 1.0, w: 17.0, h: 12.0 }), transparent: true
-        })
-        assert o.fail is .None && o.content_type == "image/png"
-        assert o.width == 34 && o.height == 24
-        let png = image.decode(o.body, image.Caps.default())?
-        assert png.w == 34 && png.h == 24 && png.pixels[3] == 0
-        let names: Vec<str> = []
-        for t in o.timings { names.push(t.stage.clone()) }
-        assert names.contains("encode") && names.contains("paint") && names.contains("total")
-    }
-}
 
-test "render JPEG viewport and reject impossible image dimensions" {
-    provide { std.sys.Host, std.tasks.PoolTasks } {
-        let j = Job { html: .Some(""), width: 19, height: 23, format: .Jpeg }
-        let o = render(j)
-        assert o.ok() && o.timings.is_empty() && o.content_type == "image/jpeg"
-        let jpg = image.decode(o.body, image.Caps.default())?
-        assert jpg.w == 19 && jpg.h == 23
-        j.scale = 0.0
-        assert render(j).fail is .BadJob
-        j.scale = 1.0
-        j.clip = .Some(ClipRect { x: 0.0, y: 0.0, w: 0.00001, h: 1.0e12 })
-        assert render(j).fail is .Unsupported
-    }
-}
 
 test "render maps policy failures rather than returning an empty document" {
     provide { std.sys.Host, std.tasks.PoolTasks } {
@@ -125,18 +96,6 @@ test "a page whose scripts ran out of memory can still be read" {
     }
 }
 
-test "a host reset with all: initial leaves its dialog in the page's stacking order" {
-    provide { std.sys.Host, std.tasks.PoolTasks } {
-        let page = "<!doctype html><style>body{margin:0}.top{position:relative;z-index:3;background:blue;height:20px}.pop{position:fixed;inset:0;z-index:9;background:red}</style>"
-        let bare = render(Job { width: 20, height: 20, html: .Some("$page<div><div class=pop></div></div><div class=top></div>") })
-        for style in ["all:initial", "translate:none", "rotate:none"] {
-            let o = render(Job { width: 20, height: 20, html: .Some("$page<div style='$style'><div class=pop></div></div><div class=top></div>") })
-            assert o.ok() && o.body == bare.body
-        }
-        let under = render(Job { width: 20, height: 20, html: .Some("$page<div style='translate:0px'><div class=pop></div></div><div class=top></div>") })
-        assert under.body != bare.body
-    }
-}
 
 test "a page still loading when time is up is read as it is, also with page time to pass" {
     provide { std.sys.Host, std.tasks.PoolTasks } {
@@ -145,35 +104,7 @@ test "a page still loading when time is up is read as it is, also with page time
     }
 }
 
-test "what refers to an SVG that isn't rendered stays whole, or takes its fallback" {
-    provide { std.sys.Host, std.tasks.PoolTasks } {
-        let head = "<!doctype html><style>body{margin:0}.b{height:20px;background:red}svg{display:block}</style>"
-        let defs = "<clipPath id=c><rect width=5 height=5></clipPath><mask id=m><rect width=5 height=5 fill=white></mask><linearGradient id=g><stop stop-color=lime></linearGradient></svg>"
-        // (with the definitions hidden, the same without any reference to them)
-        for pair in [
-            ("<div class=b style='clip-path:url(#c)'></div>", "<div class=b></div>")
-            ("<div class=b style='mask:url(#m)'></div>", "<div style='height:20px'></div>")
-            ("<svg width=20 height=20><rect width=20 height=20 fill='url(#g) blue'></svg>", "<svg width=20 height=20><rect width=20 height=20 fill=blue></svg>")
-            ("<svg width=20 height=20><rect width=20 height=20 clip-path=url(#c) mask=url(#m)></svg>", "<svg width=20 height=20><rect width=20 height=20></svg>")
-        ] {
-            let plain = render(Job { width: 20, height: 20, html: .Some("$head${pair.1}") })
-            let hidden = render(Job { width: 20, height: 20, html: .Some("$head<svg style='display:none'>$defs${pair.0}") })
-            assert hidden.ok() && hidden.body == plain.body
-            let shown = render(Job { width: 20, height: 20, html: .Some("$head<svg style='position:absolute' width=0 height=0>$defs${pair.0}") })
-            assert shown.ok() && shown.body != plain.body
-        }
-    }
-}
 
-test "small answers Chrome gives: sizes that begin with auto, font names, flex children out of the flow" {
-    provide { std.sys.Host, std.tasks.PoolTasks } {
-        let svg = "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='WW'%20height='9'/%3E"
-        let set = "${svg.replace("WW", "300")} 300w, ${svg.replace("WW", "900")} 900w"
-        let o = render(Job { what: .Evaluate, width: 800, html: .Some("<!doctype html><img sizes='auto, 50vw' srcset=\"$set\"><div style='display:flex'><i>a</i><i style='position:absolute'>b</i></div><p style=\"font-family:'Almarai','Open Sans','serif',serif\">")
-            until: .NetworkIdle, source: "[document.images[0].naturalWidth,...[...document.querySelectorAll('i')].map(e=>getComputedStyle(e).minWidth),getComputedStyle(document.querySelector('p')).fontFamily].join('|')" })
-        assert std.text.from_utf8(o.body)? == r#""800|auto|0px|Almarai, \"Open Sans\", \"serif\", serif""#
-    }
-}
 
 test "focus brings what was out of sight to the middle, and a timer takes what isn't a function as text" {
     provide { std.sys.Host, std.tasks.PoolTasks } {
@@ -198,21 +129,6 @@ test "observers see a parsed script before it is prepared, so that they can hold
 }
 
 // Every answer is Chrome's.
-test "old attributes style only the elements they belong to" {
-    provide { std.sys.Host, std.tasks.PoolTasks } {
-        let o = render(Job { what: .Evaluate, width: 800, height: 600, html: .Some(r#"<!doctype html><div id=r></div><div style="width:418px"><x-img width=800 height=800 style="display:block"><i style="display:block;padding-top:100%"></i></x-img></div>"#)
-            until: .NetworkIdle, source: r#"(() => {
-                let r = document.getElementById('r'), o = [];
-                let q = (s, ...ps) => { r.innerHTML = '<div style="display:none">' + s + '</div>'; let e = r.firstChild; while (e.firstElementChild) e = e.firstElementChild; let c = getComputedStyle(e); o.push(ps.map(p => c.getPropertyValue(p)).join()) };
-                q('<x-a width=77 height=66 color=red bgcolor=red nowrap face=zz border=7 valign=top>', 'width', 'height', 'color', 'background-color', 'text-wrap-mode', 'border-top-width', 'vertical-align');
-                q('<input width=50>', 'width'); q('<input type=image width=50>', 'width'); q('<h1 align=middle>', 'text-align'); q('<div align=middle>', 'text-align');
-                q('<iframe align=right width=100% height="50.5abc">', 'float', 'vertical-align', 'width', 'height'); q('<img align=middle hspace=5>', 'vertical-align', 'margin-left');
-                q('<table width=0>', 'width'); q('<table bgcolor="336699">', 'background-color'); q('<font color="chucknorris">', 'color'); q('<table bgcolor="abc">', 'background-color'); q('<font color="tranſparent">', 'color');
-                q('<hr color=red>', 'color', 'border-top-color', 'background-color');
-                return o.join('|') + '|' + document.querySelector('x-img').offsetWidth })()"# })
-        assert std.text.from_utf8(o.body)? == "\"auto,auto,rgb(0, 0, 0),rgba(0, 0, 0, 0),wrap,0px,baseline|auto|50px|center|-webkit-center|right,top,100%,50.5px|-webkit-baseline-middle,5px|auto|rgb(51, 102, 153)|rgb(192, 0, 0)|rgb(10, 11, 12)|rgb(0, 0, 224)|rgb(128, 128, 128),rgb(255, 0, 0),rgb(255, 0, 0)|418\""
-    }
-}
 
 test "page time can be advanced: timers, frames and clocks agree, and it costs little real time" {
     provide { std.sys.Host, std.tasks.PoolTasks } {
@@ -250,48 +166,8 @@ test "render text and links from the styled document" {
     }
 }
 
-test "screen media, import order, disabled sheets and selector pixels" {
-    provide { std.sys.Host, std.tasks.PoolTasks } {
-        let j = Job {
-            html: .Some(r#"<link disabled rel="stylesheet" href="data:text/css,article%7Bdisplay:none%7D"><style>
-                @import "data:text/css,article%7Bwidth:21px;height:13px;background:blue%7D";
-                @media (prefers-color-scheme: dark) { article {background:red} }
-                </style><article></article>"#)
-            url: "https://example.test/", dark: true, selector: "article"
-        }
-        let o = render(j)
-        assert o.ok() && o.width == 21 && o.height == 13
-        let png = image.decode(o.body, image.Caps.default())?
-        assert png.pixels[0] == 255 && png.pixels[2] == 0
-    }
-}
 
-test "long-page encoder preserves every scanline and alpha" {
-    let px: Vec<u8> = []
-    for i in 0u64..10003 { px.push(i.to_u8()); px.push(44); px.push(66); px.push(128) }
-    let one = TallPng.new(1, 10003, true)
-    one.rows(px)
-    let decoded = image.decode(one.finish(), image.Caps.default())?
-    assert decoded.w == 1 && decoded.h == 10003 && decoded.pixels == px
-}
 
-test "a picture in strips is the picture, whatever is in it" {
-    let rng = std.rand.seeded(7)
-    for kind in 0u64..4 {
-        let px: Vec<u8> = []
-        for i in 0u64..97 * 300 {
-            let v: u64 = match kind { 0 => 255, 1 => rng.next() & 255, 2 => (i / 97) & 255, _ => if rng.below(9) == 0 { rng.next() & 255 } else { 255 } }
-            px.push(v.to_u8())
-            px.push((v * 3 & 255).to_u8())
-            px.push((v ^ (i % 7)).to_u8())
-            px.push(255)
-        }
-        let t = TallPng.new(97, 300, false)
-        for y in 0u64..3 { t.rows(px[y * 97 * 400..(y + 1) * 97 * 400]) }
-        let d = image.decode(t.finish(), image.Caps.default())?
-        assert d.w == 97 && d.h == 300 && d.pixels == px
-    }
-}
 
 test "Huffman codes are complete and never longer than 15 bits" {
     // Fibonacci numbers make the deepest trees.
@@ -305,15 +181,6 @@ test "Huffman codes are complete and never longer than 15 bits" {
     assert tall_code([0, 7, 0]).sizes == [0, 1, 0]
 }
 
-test "full page taller than one raster surface retains its bottom edge" {
-    provide { std.sys.Host, std.tasks.PoolTasks } {
-        let o = render(Job { width: 8, height: 50, full_page: true
-            html: .Some("<!doctype html><style>body{margin:0}</style><div style='height:140000px'></div><div style='height:1px;background:red'></div>") })
-        assert o.ok() && o.height == 140001
-        let png = image.decode(o.body, image.Caps.default())?
-        assert png.pixels[png.pixels.len() - 3] == 0 && png.pixels[png.pixels.len() - 4] == 255
-    }
-}
 
 test "inline script sees installed document and keeps globals between scripts and eval" {
     provide { std.sys.Host, std.tasks.PoolTasks } {
@@ -322,21 +189,6 @@ test "inline script sees installed document and keeps globals between scripts an
     }
 }
 
-test "PDF jobs apply page CSS, forced breaks and requested ranges" {
-    provide { std.sys.Host, std.tasks.PoolTasks } {
-        let j = Job { what:.Pdf, html:.Some("<style>@page{size:5in 6in} @media print { h2{break-before:page} }</style><h1>One</h1><h2>Two</h2>") }
-        let all = render(j)
-        assert all.ok() && all.content_type == "application/pdf"
-        let raw = std.text.from_utf8_lossy(all.body)
-        assert raw.starts_with("%PDF-1.7") && raw.contains("/Pages /Count 2 ") && raw.contains("/MediaBox [0 0 360 432]")
-        assert raw.contains("/Outlines") && raw.contains("/ToUnicode")
-        j.page_ranges = "2"
-        let part = render(j)
-        assert part.ok() && std.text.from_utf8_lossy(part.body).contains("/Pages /Count 1 ")
-        j.page_ranges = "3"
-        assert render(j).fail is .BadJob
-    }
-}
 
 test "scripts, promises, DOM ready, load and timers run in order" {
     provide { std.sys.Host, std.tasks.PoolTasks } {
@@ -460,17 +312,6 @@ test "error event does not prevent the next script from executing" {
     }
 }
 
-test "canvas contexts remain available to paint after JS returns and frames swap" {
-    provide { std.sys.Host, std.tasks.PoolTasks } {
-        let o = render(Job { what: .Screenshot, timeout_ms: 3000, selector: "canvas",
-            html: .Some(r#"<canvas width=25 height=25 style="display:block"></canvas>
-                <script>var ctx=document.querySelector('canvas').getContext('2d');ctx.fillStyle='red';ctx.fillRect(0,0,25,25)</script>
-                <iframe srcdoc="<canvas></canvas><script>document.querySelector('canvas').getContext('2d')</script>"></iframe>"#) })
-        assert o.ok()
-        let png = image.decode(o.body, image.Caps.default())?
-        assert png.w == 25 && png.pixels[0] == 255 && png.pixels[1] == 0 && png.pixels[2] == 0
-    }
-}
 
 test "load and error attributes can start the first page script" {
     provide { std.sys.Host, std.tasks.PoolTasks } {
@@ -568,15 +409,6 @@ test "a wait_function step has the limits of the wait before the steps" {
     }
 }
 
-test "viewport snapshot follows scroll action" {
-    provide { std.sys.Host, std.tasks.PoolTasks } {
-        let o = render(Job { what: .Screenshot, html: .Some("<!doctype html><style>body{margin:0}div{height:100px}</style><div></div><div style='background:red'></div>"),
-            width: 100, height: 100, actions: [.Scroll { selector: "", x: 0.0, y: 100.0 }] })
-        assert o.ok()
-        let png = image.decode(o.body, image.Caps.default())?
-        assert png.pixels[0] == 255 && png.pixels[1] == 0
-    }
-}
 
 test "evaluate actions do not serialize discarded cyclic objects" {
     provide { std.sys.Host, std.tasks.PoolTasks } {

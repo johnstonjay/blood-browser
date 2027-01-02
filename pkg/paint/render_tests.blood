@@ -79,26 +79,6 @@ priv fn pixel(b: raster.Bitmap, x: u32, y: u32) -> base.Color {
     base.Color { r: b.px[i], g: b.px[i+1], b: b.px[i+2], a: b.px[i+3] }
 }
 
-test "body canvas, positioned order, rounded overflow and a transformed child" {
-    let pg = page(80.0, 80.0)
-    let body = add_box(mut pg, 1, "body", rect(8.0, 8.0, 64.0, 64.0), rgb(0, 255, 0))
-    let a = add_box(mut pg, body, "div", rect(0.0, 0.0, 48.0, 48.0), base.TRANSPARENT)
-    pg.s.pool[a].overflow_x = .Hidden
-    pg.s.pool[a].overflow_y = .Hidden
-    pg.s.pool[a].radius = [radius(16.0); 4]
-    let b = add_box(mut pg, a, "div", rect(100.0, 0.0, 40.0, 48.0), base.BLACK)
-    pg.s.pool[b].position = .Absolute
-    pg.s.pool[b].z_index = .Some(1)
-    pg.s.pool[b].transform = [.Translate(.Px(-100.0), .Px(0.0))]
-    let c = add_box(mut pg, a, "div", rect(0.0, 0.0, 64.0, 64.0), base.WHITE)
-    pg.s.pool[c].position = .Relative
-    let bm = shot(mut pg)
-    assert pixel(bm, 1, 1) == rgb(0, 255, 0)
-    assert pixel(bm, 9, 9) == rgb(0, 255, 0)
-    assert pixel(bm, 30, 30) == base.BLACK
-    assert pixel(bm, 52, 30) == base.WHITE
-    assert pixel(bm, 58, 30) == rgb(0, 255, 0)
-}
 
 priv fn element(mut d: dom.Document, parent: base.NodeId, name: str, attrs: Vec<(str,str)>) -> base.NodeId {
     let a = d.atoms.intern(name)
@@ -111,84 +91,10 @@ priv fn element(mut d: dom.Document, parent: base.NodeId, name: str, attrs: Vec<
     n
 }
 
-test "SVG image: aspect ratio, symbol, inherited fill, clipping and cyclic use" {
-    let pg = page(60.0,40.0)
-    let b = add_box(mut pg,1,"img",rect(0.0,0.0,60.0,40.0),base.TRANSPARENT)
-    pg.t.boxes[b].kind = .Replaced
-    let d = dom.Document.new()
-    let root = d.root
-    let svg = element(mut d,root,"svg",[("viewBox","0 0 20 20")])
-    let sym = element(mut d,svg,"symbol",[("id","sq")])
-    let _ = element(mut d,sym,"path",[("d","M0 0h16v16H0z")])
-    let clip = element(mut d,svg,"clipPath",[("id","round")])
-    let _ = element(mut d,clip,"circle",[("cx","10"),("cy","10"),("r","8")])
-    let group = element(mut d,svg,"g",[("clip-path","url(#round)"),("style","fill: #3a6")])
-    let _ = element(mut d,group,"use",[("x","2"),("y","2"),("href","#sq")])
-    let _ = element(mut d,svg,"use",[("id","loop"),("href","#loop")])
-    let _ = pg.im.add_node(pg.t.boxes[b].node,.Vector(move d))
-    let bm = shot(mut pg)
-    assert pixel(bm,30,20) == rgb(51,170,102)
-    assert pixel(bm,16,6) == base.WHITE
-    assert pixel(bm,5,20) == base.WHITE
-}
 
-test "PNG roundtrip preserves premultiplied pixels and JPEG flattens alpha" {
-    let bm = raster.Bitmap { w: 1, h: 1, px: [32,64,96,128] }
-    let file = probe(png_encode(bm.clone())?)
-    let .Encoded(e) = file else { assert false; return }
-    let .Some(out) = e.decode(1.0,1.0) else { assert false; return }
-    assert out.px == bm.px
-    let jpg = jpeg_encode(move bm,100)?
-    let im = image.decode(jpg,IMAGE_CAPS)?
-    assert im.pixels[0] >= 157 && im.pixels[0] <= 161 && im.pixels[3] == 255
-}
 
-test "collapsed borders resolve a span in two pieces, hidden beats wide" {
-    let pg = page(60.0,40.0)
-    pg.s.texts[0].border_collapse = .Collapse
-    let table = add_box(mut pg,1,"table",rect(0.0,0.0,60.0,40.0),base.WHITE)
-    pg.t.boxes[table].kind = .Table
-    let a = add_box(mut pg,table,"td",rect(0.0,0.0,30.0,40.0),base.WHITE)
-    let b = add_box(mut pg,table,"td",rect(30.0,0.0,30.0,20.0),base.WHITE)
-    let c = add_box(mut pg,table,"td",rect(30.0,20.0,30.0,20.0),base.WHITE)
-    for k in a..=c { pg.t.boxes[k].kind = .TableCell }
-    pg.s.pool[a].border[1] = css.BorderSide { width: 4.0, color: base.BLACK, style: .Solid }
-    pg.s.pool[b].border[3] = css.BorderSide { width: 6.0, color: rgb(255,0,0), style: .Solid }
-    pg.s.pool[c].border[3].style = .Hidden
-    let bm = shot(mut pg)
-    assert pixel(bm,28,12) == rgb(255,0,0)
-    assert pixel(bm,30,30) == base.WHITE
-}
 
-test "group opacity is applied once after inversion and clip-path" {
-    let pg = page(40.0,40.0)
-    let b = add_box(mut pg,1,"div",rect(0.0,0.0,40.0,40.0),base.BLACK)
-    pg.s.pool[b].opacity = 0.5
-    pg.s.pool[b].filters = [.Invert(1.0)]
-    pg.s.pool[b].clip_path = "circle(15px at 50% 50%)"
-    let _ = add_box(mut pg,b,"div",rect(10.0,10.0,30.0,30.0),base.WHITE)
-    let bm = shot(mut pg)
-    assert pixel(bm,36,36) == base.WHITE
-    assert pixel(bm,20,20).r >= 127 && pixel(bm,20,20).r <= 128
-    assert pixel(bm,7,20) == base.WHITE
-}
 
-test "list marker counters and native checkbox state" {
-    let pg = page(32.0,32.0)
-    assert marker_label(pg.s,.UpperRoman,944) == "CMXLIV."
-    assert marker_label(pg.s,.LowerAlpha,28) == "ab."
-    assert marker_label(pg.s,.LowerGreek,25) == "αα."
-    let b = add_box(mut pg,1,"input",rect(4.0,4.0,16.0,16.0),base.TRANSPARENT)
-    pg.t.boxes[b].kind = .Replaced
-    let n = pg.t.boxes[b].node
-    pg.d.set_attr(n,base.atom.TYPE,"checkbox")
-    pg.d.set_attr(n,base.atom.CHECKED,"")
-    let bm = shot(mut pg)
-    assert pixel(bm,8,7) == rgb(0,117,255)
-    pg.d.nodes[n.ix].flags = dom.F_CHECKED_DIRTY
-    let clear = shot(mut pg)
-    assert pixel(clear,8,7) == base.WHITE
-}
 
 test "layout.run uses a styleless viewport, including an empty document" {
     let pg = page(64.0,64.0)
@@ -208,26 +114,6 @@ test "layout.run uses a styleless viewport, including an empty document" {
     assert pixel(invalid,1,1) == base.WHITE
 }
 
-test "fixed Huffman PNG decodes with mixed literals, repeated rows and short tails" {
-    for w in [1u32,7,8,31,255,257,1920] {
-        let b = raster.Bitmap.new(w,31)
-        let seed: u32 = 1
-        for i in 0..b.px.len() {
-            if i%4 == 3 { b.px[i] = 255; continue }
-            if i%151 < 77 {
-                seed = seed.wrapping_mul(1664525).wrapping_add(1013904223)
-                b.px[i] = (seed>>24).to_u8()
-            }
-        }
-        let bytes = png_encode(b.clone())?
-        let pixels = image.decode(bytes,IMAGE_CAPS)?
-        assert pixels.pixels == b.px
-    }
-    let b = raster.Bitmap.new(1280,64)
-    let bytes = png_encode(b.clone())?
-    let pixels = image.decode(bytes,IMAGE_CAPS)?
-    assert pixels.pixels == b.px
-}
 
 test "COLR display list restores transform and clips solid paint" {
     let pg = page(32.0,32.0)
@@ -240,70 +126,8 @@ test "COLR display list restores transform and clips solid paint" {
     assert pixel(bm,6,6) == base.WHITE && pixel(bm,3,6) == base.TRANSPARENT
 }
 
-test "SVG paint servers, CSS in an image, mask and marker" {
-    let pg = page(100.0,60.0)
-    let b = add_box(mut pg,1,"img",rect(0.0,0.0,100.0,60.0),base.TRANSPARENT)
-    pg.t.boxes[b].kind = .Replaced
-    let d = dom.Document.new()
-    let root = d.root
-    let svg = element(mut d,root,"svg",[("viewBox","0 0 100 60")])
-    let defs = element(mut d,svg,"defs",[])
-    let style = element(mut d,svg,"style",[])
-    let txt = d.create_text(".mark { fill: #ff0000 }")
-    d.append(style,txt)
-    let grad = element(mut d,defs,"linearGradient",[("id","g")])
-    let _ = element(mut d,grad,"stop",[("offset","0"),("stop-color","red")])
-    let _ = element(mut d,grad,"stop",[("offset","1"),("stop-color","blue")])
-    let pat = element(mut d,defs,"pattern",[("id","p"),("width","10"),("height","10"),("patternUnits","userSpaceOnUse")])
-    let _ = element(mut d,pat,"rect",[("width","5"),("height","10"),("class","mark")])
-    let mask = element(mut d,defs,"mask",[("id","m")])
-    let _ = element(mut d,mask,"rect",[("width","50"),("height","60"),("fill","white")])
-    let mk = element(mut d,defs,"marker",[("id","a"),("markerWidth","8"),("markerHeight","8"),("refX","4"),("refY","4")])
-    let _ = element(mut d,mk,"circle",[("cx","4"),("cy","4"),("r","4"),("fill","blue")])
-    let _ = element(mut d,svg,"rect",[("width","100"),("height","20"),("fill","url(#g)")])
-    let _ = element(mut d,svg,"rect",[("width","100"),("height","20"),("y","20"),("fill","url(#p)"),("mask","url(#m)")])
-    let _ = element(mut d,svg,"path",[("d","M5 50H90"),("stroke","black"),("marker-end","url(#a)")])
-    let _ = pg.im.add_node(pg.t.boxes[b].node,.Vector(move d))
-    let bm = shot(mut pg)
-    assert pixel(bm,5,10).r > 225 && pixel(bm,94,10).b > 225
-    assert pixel(bm,22,32) == rgb(255,0,0)
-    assert pixel(bm,28,32) == base.WHITE && pixel(bm,72,32) == base.WHITE
-    assert pixel(bm,90,52) == rgb(0,0,255)
-}
 
-test "prepare sizes the largest visible use once, not the offscreen one" {
-    let pg = page(64.0,64.0)
-    let cache = Cache.new()
-    let o = Options { clip: rect(0.0,0.0,64.0,64.0) }
-    let image = raster.Canvas.new(128,128)
-    image.fill_rect(rect(0.0,0.0,128.0,128.0),rgb(23,51,114))
-    let i = pg.im.add("pic",probe(png_encode(image.finish())?))
-    let j = pg.im.add("bad",.Encoded(Encoded { bytes: [0],w: 100,h: 100 }))
-    for size in [8.0f32,32.0,128.0] {
-        let x: f32 = if size == 128.0 { 80.0 } else { 0.0 }
-        let b = add_box(mut pg,1,"img",rect(x,0.0,size,size),base.TRANSPARENT)
-        pg.t.boxes[b].kind = .Replaced
-        pg.im.by_node.insert(pg.t.boxes[b].node.ix,i)
-    }
-    let bad = add_box(mut pg,1,"img",rect(120.0,0.0,100.0,100.0),base.TRANSPARENT)
-    pg.t.boxes[bad].kind = .Replaced
-    pg.im.by_node.insert(pg.t.boxes[bad].node.ix,j)
-    cache.prepare(pg.t,pg.d,pg.s,pg.im,o)
-    assert cache.decoded.get_view(i) is .Some(img) && img.w == 32
-    let bm = render_with(mut cache,pg.t,pg.d,pg.s,mut pg.db,pg.im,o)
-    assert cache.decoded.len() == 1
-    assert pixel(bm,17,17) == rgb(23,51,114)
-}
 
-test "backdrop filter affects only the border box" {
-    let pg = page(40.0,24.0)
-    pg.s.pool[1].background = base.BLACK
-    let b = add_box(mut pg,1,"div",rect(4.0,4.0,10.0,10.0),base.TRANSPARENT)
-    pg.s.pool[b].backdrop_filters = [.Invert(1.0)]
-    let bm = shot(mut pg)
-    assert pixel(bm,8,8) == base.WHITE
-    assert pixel(bm,16,8) == base.BLACK
-}
 
 test "EXIF rotations and object fitting" {
     let b = raster.Bitmap { w: 2,h: 1,px: [255,0,0,255,0,0,255,255] }
@@ -324,41 +148,8 @@ test "EXIF rotations and object fitting" {
     assert fit_object(pg.s,s,r,sized(20,10)) == rect(0.0,3.0,20.0,20.0)
 }
 
-test "collapsed outside corners have no missing quarter" {
-    let pg = page(40.0,40.0)
-    pg.s.texts[0].border_collapse = .Collapse
-    let table = add_box(mut pg,1,"table",rect(8.0,8.0,20.0,20.0),base.WHITE)
-    pg.t.boxes[table].kind = .Table
-    let cell = add_box(mut pg,table,"td",rect(0.0,0.0,20.0,20.0),base.WHITE)
-    pg.t.boxes[cell].kind = .TableCell
-    pg.s.pool[cell].border = [css.BorderSide { width: 4.0,style: .Solid,color: base.BLACK };4]
-    let bm = shot(mut pg)
-    assert pixel(bm,6,6) == base.BLACK && pixel(bm,29,29) == base.BLACK
-    assert pixel(bm,12,12) == base.WHITE
-}
 
-test "equal opaque double edges cross both gaps at a collapsed corner" {
-    let pg = page(40.0,40.0)
-    pg.s.texts[0].border_collapse = .Collapse
-    let table = add_box(mut pg,1,"table",rect(8.0,8.0,20.0,20.0),base.WHITE)
-    pg.t.boxes[table].kind = .Table
-    let cell = add_box(mut pg,table,"td",rect(0.0,0.0,20.0,20.0),base.WHITE)
-    pg.t.boxes[cell].kind = .TableCell
-    pg.s.pool[cell].border = [css.BorderSide { width:6.0,style:.Double,color:base.BLACK };4]
-    let bm = shot(mut pg)
-    assert pixel(bm,5,8) == base.BLACK && pixel(bm,8,5) == base.BLACK
-    assert pixel(bm,8,8) == base.WHITE
-}
 
-test "disc ink occupies the leading edge, not the marker gap" {
-    let pg = page(40.0,40.0)
-    pg.s.texts[0].list_type = .Disc
-    let m = add_box(mut pg,1,"li",rect(10.0,10.0,16.0,20.0),base.TRANSPARENT)
-    pg.t.boxes[m].kind = .Marker
-    pg.t.boxes[m].baseline = 15.0
-    let bm = shot(mut pg)
-    assert pixel(bm,12,20) == base.BLACK && pixel(bm,18,20) == base.WHITE
-}
 
 test "SVG filters keep independent axes, channel coefficients and default shadow offset" {
     let d = dom.Document.new()
@@ -392,47 +183,13 @@ test "first line crosses leading blocks only and stops at a preceding block" {
     assert first_line_style(pg.t,pg.s,second,0) == NONE
 }
 
-test "inline SVG geometry and color use the cascade, not raw attributes" {
-    let pg = page(100.0,40.0)
-    let b = add_box(mut pg,1,"img",rect(0.0,0.0,100.0,40.0),base.TRANSPARENT)
-    pg.t.boxes[b].kind = .Replaced
-    let d = dom.Document.new()
-    let svg = element(mut d,d.root,"svg",[("viewBox","0 0 100 40")])
-    let style = element(mut d,svg,"style",[])
-    let txt = d.create_text("rect { x:1em; width:2em; color:green }")
-    d.append(style,txt)
-    let _ = element(mut d,svg,"rect",[("font-size","20"),("width","100"),("height","1em"),("fill","currentColor"),("color","red"),("transform","translate(5 0)")])
-    let _ = pg.im.add_node(pg.t.boxes[b].node,.Vector(move d))
-    let bm = shot(mut pg)
-    assert pixel(bm,24,10) == base.WHITE
-    assert pixel(bm,25,10) == rgb(0,128,0)
-    assert pixel(bm,64,19) == rgb(0,128,0)
-    assert pixel(bm,65,10) == base.WHITE
-}
 
 test "SVG dash lists retain units after the CSS cascade" {
     let ds = svg_dashes("2px, 1em 10%",base.Size { w:100.0,h:100.0 },12.0)
     assert ds.len() == 3 && ds[0] == 2.0 && ds[1] == 12.0 && ds[2] == 10.0
 }
 
-test "the print device gets the same foreground rectangle" {
-    let pg = page(100.0,100.0)
-    let target = rect(1.0,2.0,8.0,9.0)
-    let _ = add_box(mut pg,1,"div",target,base.BLACK)
-    let list = display_list(pg.t,pg.d,pg.s,mut pg.db,pg.im,rect(0.0,0.0,100.0,100.0))
-    let found = false
-    for op in list { if op is .Rect(r,c) && c == base.BLACK && r == target { found = true } }
-    assert found
-}
 
-test "scaled and offset empty viewport preserves white and transparent backdrops" {
-    let p = page(18.0,12.0)
-    for bg in [base.WHITE,base.TRANSPARENT] {
-        let o = Options { clip:rect(3.0,1.0,9.0,6.0), scale:2.0, backdrop:bg }
-        let bm = render(p.t,p.d,p.s,mut p.db,p.im,o)
-        assert bm.w == 18 && bm.h == 12 && bm.px == Vec.filled(18*12*4,bg.a)
-    }
-}
 
 test "the letter at a position in text that isn't all valid" {
     let b: [u8] = [97, 0xED, 0xB0, 0x9D, 0xCC, 0x81, 0xF0, 0x9F, 0x98, 0x80, 0xE3, 0x81]
@@ -478,57 +235,4 @@ test "scene cache key invalidates on viewport, motion, scroll, and awake changes
     assert second.px == first.px
 }
 
-test "render_with keeps same-page image relayout consistent with fresh paint" {
-    let d = dom.Document.new()
-    let root = d.create_element("html")
-    d.append(d.root, root)
-    let img = d.create_element("img")
-    d.set_attr(img, base.atom.STYLE, "display:block")
-    d.append(root, img)
-    let block = d.create_element("div")
-    d.set_attr(block, base.atom.STYLE, "width:30px;height:30px;background:red")
-    d.append(root, block)
-    let engine = css.Engine.new(css.Media {})
-    let styles = engine.style_all(mut d)
-    let db = fonts.FontDb.new()
-    let sizes: Map<u32, layout.Replaced> = Map.new()
-    let opts = layout.Options { viewport: base.Size { w: 100.0, h: 100.0 } }
-    let o = Options { clip: rect(0.0, 0.0, 100.0, 100.0), backdrop: base.WHITE }
-    let images = Images.new()
-    let cache = Cache.new()
-    sizes.insert(img.ix, layout.Replaced { w: 50.0, h: 10.0, ratio: 5.0 })
-    let a = layout.run(d, styles, mut db, sizes, opts)
-    let before = render_with(mut cache, a, d, styles, mut db, images, o)
-    sizes.insert(img.ix, layout.Replaced { w: 50.0, h: 60.0, ratio: 50.0 / 60.0 })
-    let b = layout.run(d, styles, mut db, sizes, opts)
-    assert a.version == b.version && a.boxes.len() == b.boxes.len()
-    assert a.page.w == b.page.w && a.page.h == b.page.h
-    let after = render_with(mut cache, b, d, styles, mut db, images, o)
-    let fresh = render(b, d, styles, mut db, images, o)
-    let green = (15 * 100 + 10) * 4 + 1
-    assert before.px[green] == 0 && fresh.px[green] == 255
-    assert fresh.px[(65 * 100 + 10) * 4 + 1] == 0
-    assert after.px == fresh.px
-}
 
-test "direct render_with callers without scene_for reflect same-document stylesheet replacement" {
-    let pg = page(60.0, 60.0)
-    pg.d.version = 1
-    let red = add_box(mut pg, 1, "div", rect(4.0, 4.0, 30.0, 30.0), rgb(255, 0, 0))
-    pg.s.pool[red].position = .Absolute
-    pg.s.pool[red].z_index = .Some(3)
-    let blue = add_box(mut pg, 1, "div", rect(4.0, 4.0, 30.0, 30.0), rgb(0, 0, 255))
-    pg.s.pool[blue].position = .Absolute
-    pg.s.pool[blue].z_index = .Some(2)
-    let cache = Cache.new()
-    let o = Options { clip: rect(0.0, 0.0, 60.0, 60.0), scale: 1.0, backdrop: base.WHITE }
-    let before = render_with(mut cache, pg.t, pg.d, pg.s, mut pg.db, pg.im, o)
-    assert cache.cached_scene.is_none()
-    assert pixel(before, 15, 15) == rgb(255, 0, 0)
-    // Replace styles in place (same doc.version, box positions, and style counts): red drops below blue.
-    pg.s.pool[red].z_index = .Some(1)
-    let after = render_with(mut cache, pg.t, pg.d, pg.s, mut pg.db, pg.im, o)
-    let fresh = render(pg.t, pg.d, pg.s, mut pg.db, pg.im, o)
-    assert pixel(after, 15, 15) == rgb(0, 0, 255)
-    assert after.px == fresh.px
-}

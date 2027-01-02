@@ -11,35 +11,3 @@ test "SVG text baselines follow tangent and skip gaps between contours" {
     assert path_text("   ab\n\tcd\r\u{A0}\u{A0}ef ") == "ab cd \u{A0}\u{A0}ef"
 }
 
-test "textPath paints a tspan along a curved baseline, not at the text origin" {
-    let d = dom.Document.new()
-    let html = d.create_element("html")
-    d.append(d.root,html)
-    let svg = element(mut d,html,"svg",[("width","180"),("height","100")])
-    let defs = element(mut d,svg,"defs",[])
-    let _ = element(mut d,defs,"path",[("id","bend"),("d","M 10 90 Q 90 -30 170 90")])
-    let text = element(mut d,svg,"text",[("fill","blue"),("font-size","16")])
-    let path = element(mut d,text,"textPath",[("href","#bend"),("startOffset","5%"),("textLength","180")])
-    let span = element(mut d,path,"tspan",[])
-    let chars = d.create_text("ABC DEF GHI")
-    d.append(span,chars)
-    let db = fonts.FontDb.new()
-    let e = css.Engine.new(css.Media {})
-    let st = e.style_all(mut d)
-    let tree = layout.run(d,st,mut db,Map.new(),layout.Options { viewport:base.Size { w:180.0,h:100.0 } })
-    let bm = render(tree,d,st,mut db,Images.new(),Options {clip:rect(0.0,0.0,180.0,100.0)})
-    let left = false
-    let center = false
-    let right = false
-    for y in 0u32..100 {
-        for x in 0u32..180 {
-            let color = pixel(bm,x,y)
-            if color.b == 255 && color.r < 180 {
-                if x < 50 && y > 45 { left = true }
-                if x > 60 && x < 120 && y < 40 { center = true }
-                if x > 130 && y > 45 { right = true }
-            }
-        }
-    }
-    assert left && center && right
-}
